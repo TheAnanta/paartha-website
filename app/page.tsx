@@ -11,6 +11,7 @@ import "./home.css";
 import NotifyButton from "@/components/NotifyButton";
 import PushPrompt from "@/components/PushPrompt";
 import PersonCard from "@/components/PersonCard";
+import PriceCard from "@/components/PriceCard";
 import { SARATHI, slugify } from "@/content/sarathi";
 import { DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/seo";
 
@@ -107,6 +108,10 @@ export default function Home() {
         <div className="ticker" aria-hidden>
           <div className="track">{[...TICKER, ...TICKER, ...TICKER, ...TICKER].map((t, i) => (<span key={i}>{t}<i>✦</i></span>))}</div>
         </div>
+
+        <section className="wrap sec" id="pricing">
+          <PriceCard />
+        </section>
 
         <section className="wrap sec">
           <h2 className="h2">What do you need right now?</h2>

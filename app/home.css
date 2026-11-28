@@ -1141,3 +1141,274 @@
 .installnote { background: rgba(20, 32, 74, .6); border-radius: 12px; padding: 8px 12px; display: inline-block; }
 /* Team (Sarathi) role chips: cream on red */
 .edubadge.team { background: #942c26; color: #f5f0e6; }
+
+/* The offer: the app's promotion with every price in it (components/PriceCard.tsx). */
+.pc {
+  background: #3b6e24;
+  color: #fff;
+  border-radius: 36px;
+  padding: 36px;
+  overflow: hidden;
+}
+
+.pc-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 24px;
+  align-items: end;
+}
+
+.pc-head img {
+  width: 100%;
+  height: auto;
+  display: block;
+  margin: -36px -36px -8px 0;
+  /* The artwork's own background is a shade uneven: its sides and top fade into the card. */
+  mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent), linear-gradient(to bottom, transparent, #000 9%);
+  mask-composite: intersect;
+}
+
+.pc-head h2 {
+  margin: 0 0 10px;
+  text-wrap: balance;
+  font-size: clamp(30px, 4.6vw, 52px);
+  line-height: 1.04;
+  letter-spacing: -.035em;
+  font-weight: 800;
+}
+
+.pc-head p {
+  margin: 0 0 20px;
+  font-size: 18px;
+  opacity: .9;
+}
+
+.pc-choice {
+  display: flex;
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
+  gap: 4px;
+  padding: 4px;
+  margin: 0 0 12px;
+  border-radius: 24px;
+  background: #00000033;
+}
+
+.pc-choice button {
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 18px;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.pc-choice button[aria-pressed="true"] {
+  background: #263a61;
+}
+
+.pc-choice button:hover:not([aria-pressed="true"]) {
+  background: #ffffff24;
+}
+
+.pc button:focus-visible,
+.pc a:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.pc-plans {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-top: 12px;
+  position: relative;
+}
+
+.pc-plan {
+  display: flex;
+  flex-direction: column;
+  border-radius: 26px;
+  padding: 24px;
+  border: 2px solid #ffffff80;
+}
+
+.pc-plan.topper {
+  background: #ffc933;
+  border-color: #ffc933;
+  color: #0b162d;
+}
+
+.pc-plan.hustler {
+  background: #fff;
+  border-color: #fff;
+  color: #14204a;
+}
+
+.pc-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  background: #14204a14;
+}
+
+.pc-plan.topper .pc-badge {
+  background: #0b162d;
+  color: #fff;
+}
+
+.pc-plan h3 {
+  margin: 14px 0 0;
+  font-size: 28px;
+  letter-spacing: -.03em;
+  line-height: 1.2;
+}
+
+.pc-tag {
+  margin: 0;
+  opacity: .75;
+}
+
+.pc-price {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 10px 0 0;
+}
+
+.pc-price b {
+  font-size: 52px;
+  line-height: 1.1;
+  letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.pc-price s {
+  font-size: 20px;
+  opacity: .6;
+}
+
+.pc-each {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  min-height: 28px;
+  font-size: 15px;
+}
+
+.pc-each strong {
+  border-radius: 999px;
+  padding: 2px 10px;
+  background: #3b6e24;
+  color: #fff;
+  font-size: 13px;
+}
+
+.pc-plan ul {
+  list-style: none;
+  margin: 0 0 20px;
+  padding: 14px 0 0;
+  border-top: 1px solid #14204a26;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 14px;
+  font-size: 15px;
+}
+
+.pc-plan li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pc-plan li svg {
+  flex: none;
+}
+
+.pc-plan li.off {
+  opacity: .42;
+}
+
+.pc .sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pc-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: auto;
+  border-radius: 999px;
+  padding: 14px 20px;
+  background: #263a61;
+  color: #fff;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.pc-cta:hover {
+  background: #1b2f66;
+}
+
+.pc-note {
+  margin: 20px 0 0;
+  font-size: 14px;
+  opacity: .9;
+}
+
+@media (max-width: 860px) {
+  .pc-head {
+    grid-template-columns: 1fr;
+  }
+
+  .pc-head img {
+    order: -1;
+    width: 200px;
+    margin: -20px auto 0;
+  }
+
+  .pc-plans {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .pc {
+    border-radius: 28px;
+    padding: 22px 16px;
+  }
+
+  .pc-plan {
+    padding: 20px 16px;
+  }
+
+  .pc-choice {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: auto;
+    width: 100%;
+  }
+
+  .pc-choice button {
+    padding: 9px 4px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+}
