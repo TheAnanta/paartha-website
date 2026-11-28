@@ -2,8 +2,10 @@
 
 import { signOut, type User } from "firebase/auth";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import GetApp from "@/components/GetApp";
+import PackageDialog from "@/components/PackageDialog";
+import Link from "next/link";
 import StudentGate from "@/components/StudentGate";
 import { auth } from "@/lib/firebase";
 import { addToCart, type Course, getCart, getCensus, listCourses, PLAN } from "@/lib/student";
@@ -21,6 +23,9 @@ function Courses({ user }: { user: User }) {
   const [inCart, setInCart] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
+  // The course whose packages are being compared.
+  const [comparing, setComparing] = useState<Course | null>(null);
+  const closeDialog = useCallback(() => setComparing(null), []);
 
   useEffect(() => {
     (async () => {
@@ -66,7 +71,8 @@ function Courses({ user }: { user: User }) {
           <h1 style={{ fontSize: 40, letterSpacing: -1, margin: 0 }}>Your courses</h1>
           <p className="muted" style={{ margin: 0 }}>Hi {user.displayName?.split(" ")[0] ?? "there"}, these are your courses.</p>
         </div>
-        <a className="acct-link" href="/cart">Your cart</a>
+        <Link className="acct-link" href="/bundles">Bundle and save</Link>
+        <a className="acct-link" style={{ marginLeft: 12 }} href="/cart">Your cart</a>
         <button className="acct-link" style={{ marginLeft: 12 }} onClick={() => signOut(auth)}>Sign out</button>
       </div>
 
@@ -98,11 +104,13 @@ function Courses({ user }: { user: User }) {
                   <div className="price"><b>{inr(c.price)}</b>{c.regular_price > c.price && <s>{inr(c.regular_price)}</s>}</div>
                   <button className="pill" disabled={busy !== null} onClick={() => buyNow(c.id)}>{busy === c.id ? "Opening cart…" : "Buy now"}</button>
                 </div>
+                <button type="button" className="acct-link small compare" onClick={() => setComparing(c)}>Compare with Last-min Hustler</button>
               </article>
             ))}
           </div>
         </section>
       ))}
+      {comparing && <PackageDialog user={user} course={comparing} onClose={closeDialog} />}
       {mine.length > 0 && (
         <section>
           <h2 className="section" style={{ marginTop: 28 }}>Already yours</h2>
@@ -112,6 +120,7 @@ function Courses({ user }: { user: User }) {
                 <div className="ctop"><span className="tag">{c.code}</span></div>
                 <h3>{c.title}</h3>
                 <p className="avail">{c.pre_registration ? `You’ve bought this course. Open it in the app.` : "You own this course. Open it in the app."}</p>
+                <button type="button" className="acct-link small compare" onClick={() => setComparing(c)}>See packages</button>
               </article>
             ))}
           </div>

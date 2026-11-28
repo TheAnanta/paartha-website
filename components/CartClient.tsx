@@ -8,7 +8,8 @@ import { availability, day, inr, Members, Thumb } from "@/components/shop";
 import { auth } from "@/lib/firebase";
 import { openCheckout } from "@/lib/razorpay";
 import { PaymentFailure, PaymentLoading, PaymentSuccess } from "@/components/PaymentScreens";
-import { addToCart, type Cart, type Course, getCart, getCensus, listCourses, removeFromCart, startPayment, verifyPayment } from "@/lib/student";
+import { PACKS } from "@/components/packs";
+import { addToCart, type Cart, type Course, getCart, getCensus, listCourses, removeBundle, removeFromCart, startPayment, verifyPayment } from "@/lib/student";
 
 export default function CartClient() {
   return <StudentGate>{(user) => <CartPage user={user} />}</StudentGate>;
@@ -72,16 +73,18 @@ function CartPage({ user }: { user: User }) {
   }
 
   async function pay() {
-    if (!cart || cart.items.length === 0) return;
+    if (!cart) return;
+    const buying = [...cart.items, ...(cart.bundles ?? []).flatMap((b) => b.courses)];
+    if (buying.length === 0) return;
     setError("");
-    paymentRef.current = { id: "", razorpayPaymentId: "", signature: "", courses: cart.items };
+    paymentRef.current = { id: "", razorpayPaymentId: "", signature: "", courses: buying };
     setFlow({ kind: "processing", paymentId: "" });
     try {
       const token = await user.getIdToken();
       const p = await startPayment(token);
       paymentRef.current.id = p.payment_id;
       if (p.amount > 0 && p.razorpay_order_id && p.razorpay_key_id) {
-        const r = await openCheckout({ keyId: p.razorpay_key_id, orderId: p.razorpay_order_id, amountRupees: p.amount, description: `Paartha: ${cart.items.length} course${cart.items.length > 1 ? "s" : ""}`, email: user.email ?? undefined, name: user.displayName ?? undefined });
+        const r = await openCheckout({ keyId: p.razorpay_key_id, orderId: p.razorpay_order_id, amountRupees: p.amount, description: `Paartha: ${buying.length} course${buying.length > 1 ? "s" : ""}`, email: user.email ?? undefined, name: user.displayName ?? undefined });
         if (r.status === "closed") { setFlow(null); return; } // closed the payment window: back to the cart
         if (r.status === "failed") { setFlow({ kind: "failed", code: "payment_failed", paymentId: p.payment_id }); return; }
         paymentRef.current.razorpayPaymentId = r.paymentId;
@@ -101,11 +104,15 @@ function CartPage({ user }: { user: User }) {
   if (flow?.kind === "failed") return <PaymentFailure code={flow.code} paymentId={flow.paymentId} onRetry={retry} />;
   if (flow?.kind === "success") return <PaymentSuccess paymentId={flow.paymentId} courses={flow.courses} />;
 
-  const inCart = new Set(cart?.items.map((i) => i.id));
+  const bundles = cart?.bundles ?? [];
+  // Every subject being bought, whether on its own line or inside a bundle.
+  const subjects = [...(cart?.items ?? []), ...bundles.flatMap((b) => b.courses)];
+  const empty = subjects.length === 0;
+  const inCart = new Set(subjects.map((i) => i.id));
   const more = courses.filter((c) => !c.purchased && !inCart.has(c.id));
   const moreTotal = more.reduce((s, c) => s + c.price, 0);
   const moreRegular = more.reduce((s, c) => s + c.regular_price, 0);
-  const savings = (cart?.items ?? []).reduce((s, c) => s + Math.max(0, c.regular_price - c.price), 0);
+  const savings = (cart?.items ?? []).reduce((s, c) => s + Math.max(0, c.regular_price - c.price), 0) + bundles.reduce((s, b) => s + b.savings, 0);
 
   const AddAll = () => (
     <button className="addall" disabled={busy !== null} onClick={() => addAll(more.map((c) => c.id))}>
@@ -118,18 +125,19 @@ function CartPage({ user }: { user: User }) {
       <div className="acct-hero" style={{ marginTop: 24 }}>
         <h1 style={{ fontSize: 40, letterSpacing: -1, margin: 0 }}>Your cart</h1>
         <Link className="acct-link" href="/courses">All courses</Link>
+        <Link className="acct-link" style={{ marginLeft: 12 }} href="/bundles">Bundle and save</Link>
         <button className="acct-link" style={{ marginLeft: 12 }} onClick={() => signOut(auth)}>Sign out</button>
       </div>
       {error && <p className="acct-msg bad">{error}</p>}
       {!cart ? <p className="muted">Loading…</p> : (
         <div className="shop">
           <div>
-            {cart.items.length === 0 && <p className="muted">Your cart is empty. Add a course below, or <Link href="/courses">browse your courses</Link>.</p>}
+            {empty && <p className="muted">Your cart is empty. Add a course below, or <Link href="/courses">browse your courses</Link>.</p>}
             {cart.items.map((c) => (
               <article className="ccard line" key={c.id}>
                 <Thumb c={c} />
                 <div className="lmain">
-                  <div className="ctop"><span className="tag">{c.code}</span></div>
+                  <div className="ctop"><span className="tag">{c.code}</span>{c.package && <span className="tag out">{PACKS[c.package].name}</span>}{c.tag && <span className="tag out">{c.tag}</span>}</div>
                   <h3>{c.title}</h3>
                   <Members n={census[c.id]} />
                   <p className="avail">{availability(c.available_from)}</p>
@@ -137,6 +145,20 @@ function CartPage({ user }: { user: User }) {
                 <div className="lend">
                   <div className="price"><b>{inr(c.price)}</b>{c.regular_price > c.price && <s>{inr(c.regular_price)}</s>}</div>
                   <button className="acct-link" disabled={busy !== null} onClick={() => act(`rm${c.id}`, (t) => removeFromCart(t, c.id))}>{busy === `rm${c.id}` ? "Removing…" : "Remove"}</button>
+                </div>
+              </article>
+            ))}
+
+            {bundles.map((b) => (
+              <article className="ccard bundle" key={b.id}>
+                <div className="bhead">
+                  <h3>{PACKS[b.mode].name} bundle · {b.courses.length} subjects</h3>
+                  <div className="price"><b>{inr(b.price)}</b>{b.single_total > b.price && <s>{inr(b.single_total)}</s>}</div>
+                </div>
+                <ul>{b.courses.map((c) => (<li key={c.id}>{c.title} <span className="muted small">{c.code}</span></li>))}</ul>
+                <div className="bfoot">
+                  <span className="save">{b.savings > 0 ? `You save ${inr(b.savings)}` : ""}</span>
+                  <button className="acct-link" disabled={busy !== null} onClick={() => act(`rm${b.id}`, (t) => removeBundle(t, b.id))}>{busy === `rm${b.id}` ? "Removing…" : "Remove bundle"}</button>
                 </div>
               </article>
             ))}
@@ -175,20 +197,20 @@ function CartPage({ user }: { user: User }) {
           <aside className="cartbox" ref={summaryRef}>
             <h2>Summary</h2>
             <dl className="sum">
-              <dt>Subtotal ({cart.items.length} course{cart.items.length === 1 ? "" : "s"})</dt><dd>{inr(cart.subtotal)}</dd>
+              <dt>Subtotal ({subjects.length} course{subjects.length === 1 ? "" : "s"})</dt><dd>{inr(cart.subtotal)}</dd>
               {cart.coupon && (<><dt>Coupon {cart.coupon.code}</dt><dd>−{inr(cart.coupon.discount)}</dd></>)}
               {cart.mudra_discount > 0 && (<><dt>Mudras ({cart.mudras_applied} applied)</dt><dd>−{inr(cart.mudra_discount)}</dd></>)}
               <dt className="tot">Total</dt><dd className="tot">{inr(cart.total)}</dd>
             </dl>
             {savings > 0 && <p className="save">You save {inr(savings)} against the regular price.</p>}
-            <button className="acct-btn dark" disabled={busy !== null || cart.items.length === 0} onClick={pay}>
+            <button className="acct-btn dark" disabled={busy !== null || empty} onClick={pay}>
               {busy === "pay" ? "Opening payment…" : cart.total > 0 ? `Pay ${inr(cart.total)}` : "Get with mudras"}
             </button>
             <p className="muted small">Secure payment by Razorpay: UPI, cards or net banking. Mudras are applied automatically (10 mudras = ₹1). Prices include GST.</p>
           </aside>
         </div>
       )}
-    {cart && cart.items.length > 0 && (
+    {cart && !empty && (
         <div className={`paybar${summaryShown ? " gone" : ""}`}>
           <b>{inr(cart.total)}</b>
           <button onClick={() => summaryRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })}>Pay now</button>

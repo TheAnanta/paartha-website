@@ -17,8 +17,19 @@ export interface Course {
   pre_registration: boolean;
   available_from: string | null;
 }
+export type Pack = "topper" | "hustler";
+/** A single-subject line: the package it buys. */
+export type CartItem = Course & { tier?: number; package?: Pack; tag?: string };
+/** A bundle: one line for 2-4 subjects at one price. */
+export interface CartBundle { id: string; mode: Pack; price: number; single_total: number; savings: number; courses: Course[] }
+export interface PackageOption { key: "free" | Pack; tier?: number; price: number; available?: boolean; owned?: boolean; available_from?: string | null }
+export interface CoursePackages { course_id: string; sessional: string | null; packages: PackageOption[] }
+export interface BundleMode { key: Pack; prices: Record<string, number>; available: boolean; available_from?: string | null }
+export interface BundleCandidate { course_id: string; code: string; title: string; price_single_topper: number; price_single_hustler: number; can_topper?: boolean; can_hustler?: boolean; in_cart: boolean }
+export interface BundleOptions { modes: BundleMode[]; candidates: BundleCandidate[] }
 export interface Cart {
-  items: Course[];
+  items: CartItem[];
+  bundles?: CartBundle[];
   subtotal: number;
   coupon: { code: string; percent: number; discount: number } | null;
   mudras_available: number;
@@ -58,7 +69,12 @@ export const signUp = (token: string, b: { name: string; roll_number: string; in
   call<unknown>(token, "POST", "/auth/sign-up", { name: b.name, roll_number: b.roll_number, invited_by: b.invited_by || undefined, ...(b.photo_url?.startsWith("https://") ? { photo_url: b.photo_url } : {}) });
 export const listCourses = (token: string) => call<Course[]>(token, "GET", "/courses");
 export const getCart = (token: string) => call<Cart>(token, "GET", "/cart");
-export const addToCart = (token: string, id: string) => call<Cart>(token, "PUT", `/cart/items/${encodeURIComponent(id)}`);
+/** `tier` picks the package (the server keeps the package and uses the sessional's own tier); without it, Topper. */
+export const addToCart = (token: string, id: string, tier?: number) => call<Cart>(token, "PUT", `/cart/items/${encodeURIComponent(id)}`, tier ? { tier } : undefined);
+export const getPackages = (token: string, id: string) => call<CoursePackages>(token, "GET", `/courses/${encodeURIComponent(id)}/packages`);
+export const getBundles = (token: string) => call<BundleOptions>(token, "GET", "/bundles");
+export const addBundle = (token: string, mode: Pack, courseIds: string[]) => call<Cart>(token, "POST", "/cart/bundle", { mode, course_ids: courseIds });
+export const removeBundle = (token: string, id: string) => call<Cart>(token, "DELETE", `/cart/bundle/${encodeURIComponent(id)}`);
 export const startPayment = (token: string) => call<PaymentStart>(token, "POST", "/payments");
 export const verifyPayment = (token: string, id: string, proof: { razorpay_payment_id: string; razorpay_signature: string } | {}) =>
   call<PaymentRecord>(token, "POST", `/payments/${id}/verify`, proof);
