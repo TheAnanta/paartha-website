@@ -6,4 +6,4 @@ export const PLAY_STORE_URL = process.env.NEXT_PUBLIC_PLAY_STORE_URL || "https:/
 export const MACOS_DMG_URL = process.env.NEXT_PUBLIC_MACOS_DMG_URL || "https://pub-289abb1a16f648c982cfeef6252aa000.r2.dev/binaries/Paartha-macOS-1.0.2-10140714.dmg";
 
 // The Windows installer, hosted on R2.
-export const WINDOWS_EXE_URL = process.env.NEXT_PUBLIC_WINDOWS_EXE_URL || "https://pub-289abb1a16f648c982cfeef6252aa000.r2.dev/binaries/Paartha-Windows-Setup-1.0.2-10190213.exe";
+export const WINDOWS_EXE_URL = process.env.NEXT_PUBLIC_WINDOWS_EXE_URL || "https://pub-289abb1a16f648c982cfeef6252aa000.r2.dev/binaries/Paartha-Windows-Setup-1.0.2-10190214.exe";
