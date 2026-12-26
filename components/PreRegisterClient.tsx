@@ -1,0 +1,410 @@
+"use client";
+
+import { Check, ChevronDown, PartyPopper, Share2, ShieldCheck, X } from "lucide-react";
+import { onAuthStateChanged, signOut, type User } from "firebase/auth";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { SubjectProgress } from "@/components/LiveCount";
+import { PackFeatures, PACKS } from "@/components/packs";
+import { DEPOSIT, type Pack, PRICE, SEASON, TARGET, VIDEO } from "@/content/pricing";
+import { ApiError } from "@/lib/api";
+import { auth } from "@/lib/firebase";
+import { isGitamEmail, signInWithGitam } from "@/lib/gitam";
+import { createOrder, getMine, isCode, type Mine, normaliseCode, usePreregistration, verifyOrder } from "@/lib/preregistration";
+import { openCheckout } from "@/lib/razorpay";
+import { signUp, startSession } from "@/lib/student";
+
+const SUPPORT = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "paartha@theananta.in";
+const SAVED = "paartha-prereg";
+const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+const plural = (n: number) => `${n} subject${n === 1 ? "" : "s"}`;
+const messageOf = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+
+/** A subject typed in by the student. The last row is always an empty one, waiting. */
+interface Row { id: number; name: string; code: string; pack: Pack }
+interface Selection { code: string; name: string; package: Pack }
+/** A payment that went through at Razorpay but that our server hasn't confirmed yet. */
+interface Unconfirmed { orderId: string; proof: { razorpay_payment_id: string; razorpay_signature: string } | {} }
+
+export default function PreRegisterClient() {
+  const { info, failed, refresh } = usePreregistration();
+  const [user, setUser] = useState<User | null>(null);
+  const [mine, setMine] = useState<Mine | null>(null);
+  const [semester, setSemester] = useState<number | null>(null);
+  const [choosing, setChoosing] = useState(false); // "Change" was pressed on a semester we worked out
+  const [picked, setPicked] = useState<Record<string, Pack>>({});
+  const [rows, setRows] = useState<Row[]>([{ id: 0, name: "", code: "", pack: "topper" }]);
+  const [step, setStep] = useState<"pick" | "register">("pick");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [justPaid, setJustPaid] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState<Unconfirmed | null>(null);
+  const nextId = useRef(1);
+  const top = useRef<HTMLDivElement>(null);
+  const semesterRef = useRef<HTMLFieldSetElement>(null);
+
+  // What was chosen survives a refresh, a blocked pop-up or a closed payment window.
+  const restored = useRef(false);
+  useEffect(() => {
+    try {
+      const s = JSON.parse(sessionStorage.getItem(SAVED) ?? "null") as { semester: number | null; picked: Record<string, Pack>; rows: Row[] } | null;
+      if (s) {
+        setSemester(s.semester);
+        setPicked(s.picked);
+        setRows(s.rows);
+        nextId.current = Math.max(...s.rows.map((r) => r.id)) + 1;
+      }
+    } catch { /* nothing saved, or storage is unavailable */ }
+    restored.current = true;
+  }, []);
+  useEffect(() => {
+    if (!restored.current) return;
+    try { sessionStorage.setItem(SAVED, JSON.stringify({ semester, picked, rows })); } catch { /* storage unavailable */ }
+  }, [semester, picked, rows]);
+
+  const takeMine = useCallback((m: Mine) => {
+    setMine(m);
+    setSemester((s) => s ?? m.semester);
+  }, []);
+  useEffect(() => onAuthStateChanged(auth, async (u) => {
+    // A personal account left signed in from the old website counts as signed out here.
+    if (!u || !isGitamEmail(u.email)) { setUser(null); setMine(null); return; }
+    setUser(u);
+    try { takeMine(await getMine(await u.getIdToken())); } catch { /* not registered yet, or offline: paying will find out */ }
+  }), [takeMine]);
+
+  const paidCodes = useMemo(() => new Set(mine?.subjects.map((s) => s.code)), [mine]);
+  const listed = useMemo(() => new Map(info?.subjects.map((s) => [s.code, s])), [info]);
+  // A subject already picked stays in view when the semester changes, since it is still being paid for.
+  const offered = info?.subjects.filter((s) => (s.semester === semester || picked[s.code]) && !paidCodes.has(s.code)) ?? [];
+
+  /** Why a typed-in row doesn't count yet ("" when it does, or when it is simply empty). */
+  const problemWith = (r: Row, i: number): string => {
+    const code = normaliseCode(r.code), name = r.name.trim();
+    if (!code && !name) return "";
+    if (name.length < 2) return "Add the subject's name.";
+    if (!code) return "Add the subject's code, e.g. CSEN2001.";
+    if (!isCode(code)) return "That code doesn't look complete, e.g. CSEN2001.";
+    if (paidCodes.has(code)) return "You've already pre-registered for this one.";
+    if (rows.some((o, j) => j < i && normaliseCode(o.code) === code) || picked[code]) return "This subject is already in your list.";
+    return "";
+  };
+  const counts = (r: Row, i: number) => r.name.trim() !== "" && r.code.trim() !== "" && !problemWith(r, i);
+
+  const selections: Selection[] = [
+    ...Object.entries(picked).filter(([code]) => listed.has(code) && !paidCodes.has(code)).map(([code, pack]) => ({ code, name: listed.get(code)!.name, package: pack })),
+    ...rows.filter(counts).map((r) => ({ code: normaliseCode(r.code), name: r.name.trim(), package: r.pack })),
+  ];
+  const max = (info?.max_subjects ?? 8) - paidCodes.size;
+  const full = selections.length >= max;
+  const total = selections.length * DEPOSIT;
+  const later = selections.reduce((s, x) => s + PRICE[x.package] - DEPOSIT, 0);
+
+  // Filling the last row in brings the next empty one, until the limit.
+  const lastDone = rows.length === 0 || counts(rows[rows.length - 1], rows.length - 1);
+  useEffect(() => {
+    if (lastDone && !full) setRows((rs) => [...rs, { id: nextId.current++, name: "", code: "", pack: "topper" }]);
+  }, [lastDone, full]);
+
+  const setRow = (id: number, change: Partial<Row>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...change } : r)));
+  const removeRow = (id: number) => setRows((rs) => rs.filter((r) => r.id !== id));
+  /** A code we already offer selects that card instead of making a second entry for the same subject. */
+  function leaveCode(r: Row) {
+    const s = listed.get(normaliseCode(r.code));
+    if (!s || paidCodes.has(s.code)) return;
+    setPicked((p) => ({ ...p, [s.code]: p[s.code] ?? r.pack }));
+    setRow(r.id, { name: "", code: "" });
+  }
+  const toggle = (code: string) => setPicked((p) => {
+    const { [code]: had, ...rest } = p;
+    return had ? rest : full ? p : { ...p, [code]: "topper" };
+  });
+
+  function finished(m: Mine) {
+    takeMine(m);
+    setUnconfirmed(null);
+    setPicked({});
+    setRows([{ id: nextId.current++, name: "", code: "", pack: "topper" }]);
+    setStep("pick");
+    setJustPaid(true);
+    void refresh();
+    top.current?.scrollIntoView({ behavior: "smooth" });
+  }
+
+  async function confirm(u: User, un: Unconfirmed) {
+    setBusy("Confirming your payment…");
+    try {
+      finished(await verifyOrder(await u.getIdToken(), un.orderId, un.proof));
+    } catch {
+      setUnconfirmed(un); // the money is with Razorpay: offer to check again, never to pay again
+      setError("");
+    }
+  }
+
+  async function pay(u: User) {
+    if (semester === null) return;
+    setBusy("Opening payment…");
+    const token = await u.getIdToken();
+    let order;
+    try {
+      order = await createOrder(token, semester, selections);
+    } catch (e) {
+      // Paid from another tab or phone meanwhile: show what they have, and those subjects leave the selection.
+      if (e instanceof ApiError && e.code === "already_pre_registered") takeMine(await getMine(token));
+      throw e;
+    }
+    if (!order.razorpay_key_id) return confirm(u, { orderId: order.order_id, proof: {} }); // a test server has no gateway
+    const r = await openCheckout({ keyId: order.razorpay_key_id, orderId: order.order_id, amountRupees: order.amount, description: `${SEASON.sessional} pre-registration: ${plural(selections.length)}`, email: u.email ?? undefined, name: u.displayName ?? undefined });
+    if (r.status === "closed") return;
+    if (r.status === "failed") throw new Error(`${r.message} You haven't been pre-registered; please try again.`);
+    await confirm(u, { orderId: order.order_id, proof: { razorpay_payment_id: r.paymentId, razorpay_signature: r.signature } });
+  }
+
+  async function run(what: () => Promise<void>) {
+    setError("");
+    try { await what(); } catch (e) { setError(messageOf(e, "Something went wrong. Please try again.")); } finally { setBusy(""); }
+  }
+
+  const go = () => {
+    if (semester === null) {
+      setError("Choose your semester first.");
+      semesterRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    void run(async () => {
+      let u = user;
+      if (!u) {
+        setBusy("Signing you in…");
+        u = await signInWithGitam(); // nothing may be awaited before this, or the pop-up is blocked
+        if (!u) return;
+        setUser(u);
+      }
+      if (!mine) {
+        setBusy("Checking your account…");
+        const s = await startSession(await u.getIdToken(), u.photoURL);
+        if (s.outcome === "needs_sign_up") { setStep("register"); top.current?.scrollIntoView(); return; }
+        const m = await getMine(await u.getIdToken());
+        takeMine(m);
+        if (selections.some((x) => m.subjects.some((p) => p.code === x.code))) throw new Error("You've already pre-registered for some of these. We've taken them off; check your list and continue.");
+      }
+      await pay(u);
+    });
+  };
+
+  const register = (name: string, roll: string) => void run(async () => {
+    if (!user) return;
+    setBusy("Setting up your account…");
+    try {
+      await signUp(await user.getIdToken(), { name, roll_number: roll, semester: semester ?? undefined, photo_url: user.photoURL });
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "already_registered") throw new Error(`This roll number is already on Paartha with another email. Write to ${SUPPORT} from this GITAM account and we'll move it over.`);
+      throw e;
+    }
+    setMine({ semester, subjects: [] });
+    setStep("pick"); // if the payment window is closed, they are back at their list, signed in
+    await pay(user);
+  });
+
+  if (!info) {
+    return (
+      <div className="pr-hero">
+        <Heading />
+        {failed
+          ? <p className="acct-msg bad" role="alert">We couldn&rsquo;t load the subjects. <button type="button" className="pr-link" onClick={() => void refresh()}>Try again</button></p>
+          : <p className="muted" role="status">Loading subjects…</p>}
+      </div>
+    );
+  }
+
+  if (step === "register" && user) {
+    return <div ref={top}><RegisterForm user={user} total={total} count={selections.length} busy={busy} error={error} onSubmit={register} onBack={() => { setStep("pick"); setError(""); }} /></div>;
+  }
+
+  const students = info.counts.students;
+  const count = (code: string) => info.counts.subjects[code] ?? 0;
+  const needChips = semester === null || choosing || mine?.semester == null;
+
+  return (
+    <div ref={top}>
+      <div className="pr-hero">
+        <Heading />
+        {students > 0 && <p className="livecount"><i aria-hidden />{students.toLocaleString("en-IN")} {students === 1 ? "student has" : "students have"} pre-registered</p>}
+      </div>
+
+      {unconfirmed && user && (
+        <section className="pr-mine" role="alert">
+          <h2>We&rsquo;re still confirming your payment</h2>
+          <p>Please don&rsquo;t pay again. If money left your account, it&rsquo;s safe and we&rsquo;ll count it.</p>
+          <button type="button" className="pr-pay" disabled={!!busy} onClick={() => void run(() => confirm(user, unconfirmed))}>{busy || "Check again"}</button>
+        </section>
+      )}
+
+      {mine && mine.subjects.length > 0 && <MySubjects mine={mine} count={count} fresh={justPaid} />}
+
+      {!info.open ? (
+        <section className="acct-card">
+          <h2>Pre-registration is closed</h2>
+          <p>Subjects with {TARGET} pre-registrations are going ahead for {SEASON.sessional}. Deposits for the others go back to the account that paid.</p>
+        </section>
+      ) : max <= 0 ? null : (
+        <>
+          {mine && mine.subjects.length > 0 && <h2 className="pr-h">Add more subjects</h2>}
+
+          {needChips ? (
+            <fieldset className="pr-sem" ref={semesterRef}>
+              <legend>Which semester are you in?</legend>
+              <div>
+                {info.semesters.map((n) => (
+                  <label key={n}><input type="radio" name="semester" checked={semester === n} onChange={() => { setSemester(n); setChoosing(false); setError(""); }} /><span><span className="sr">Semester </span>{n}</span></label>
+                ))}
+              </div>
+            </fieldset>
+          ) : (
+            <p className="pr-semline">Semester {semester} <button type="button" className="pr-link" onClick={() => setChoosing(true)}>Change</button></p>
+          )}
+
+          {semester !== null && offered.length > 0 && (
+            <section aria-labelledby="pr-pick">
+              <h2 className="pr-h" id="pr-pick">Pick your subjects</h2>
+              <ul className="pr-list">
+                {offered.map((s) => {
+                  const pack = picked[s.code];
+                  return (
+                    <li key={s.code} className={`pr-card${pack ? " on" : ""}`}>
+                      <button type="button" className="pr-head" aria-pressed={!!pack} disabled={!pack && full} onClick={() => toggle(s.code)}>
+                        <span className="pr-tick" aria-hidden>{pack && <Check size={17} strokeWidth={3.5} />}</span>
+                        <span className="pr-name"><b>{s.name}</b><small>{s.code} · {s.maths ? VIDEO.maths : VIDEO.other}</small></span>
+                        <SubjectProgress n={count(s.code)} target={info.target} />
+                      </button>
+                      {pack && <PackChoice id={s.code} value={pack} video={s.maths ? VIDEO.maths : VIDEO.other} open={selections[0]?.code === s.code} onChange={(p) => setPicked((o) => ({ ...o, [s.code]: p }))} />}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
+          <section aria-labelledby="pr-own">
+            <h2 className="pr-h" id="pr-own">{offered.length > 0 ? "Add another subject" : "Add your subjects"}</h2>
+            <p className="pr-sub">{offered.length > 0 ? "Not in the list? Type it in." : "Type in what you want us to cover."} We take up any subject that reaches {TARGET} pre-registrations.</p>
+            <ul className="pr-list">
+              {rows.map((r, i) => {
+                const ok = counts(r, i), problem = problemWith(r, i), n = count(normaliseCode(r.code)), blank = !r.name && !r.code;
+                if (blank && full) return null;
+                return (
+                  <li key={r.id} className={`pr-card own${ok ? " on" : ""}`}>
+                    <div className="pr-row">
+                      <label>Subject name<input value={r.name} maxLength={100} autoComplete="off" placeholder="e.g. Operating Systems" aria-describedby={problem ? `pr-p${r.id}` : undefined} onChange={(e) => setRow(r.id, { name: e.target.value })} /></label>
+                      <label>Subject code<input value={r.code} maxLength={16} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="e.g. CSEN2001" aria-describedby={problem ? `pr-p${r.id}` : undefined} onChange={(e) => setRow(r.id, { code: e.target.value.toUpperCase() })} onBlur={() => leaveCode(r)} /></label>
+                      {!blank && <button type="button" className="pr-x" aria-label={`Remove ${r.name || r.code}`} onClick={() => removeRow(r.id)}><X size={20} aria-hidden /></button>}
+                    </div>
+                    {problem && <p className="pr-hint" id={`pr-p${r.id}`}>{problem}</p>}
+                    {ok && n > 0 && <SubjectProgress n={n} target={info.target} />}
+                    {ok && <PackChoice id={`own${r.id}`} value={r.pack} open={selections[0]?.code === normaliseCode(r.code)} onChange={(pack) => setRow(r.id, { pack })} />}
+                  </li>
+                );
+              })}
+            </ul>
+            {full && <p className="pr-sub">That&rsquo;s the most you can pre-register for: {plural(info.max_subjects)}.</p>}
+          </section>
+
+          <p className="pr-promise">
+            <ShieldCheck size={26} aria-hidden />
+            <span><b>We take up a subject once it reaches {TARGET} pre-registrations. If yours doesn&rsquo;t, you get its {inr(DEPOSIT)} back.</b> The {inr(DEPOSIT)} comes off the price, so you never pay it twice. <Link href="/terms#6-refunds-and-cancellations">Refund terms</Link></span>
+          </p>
+
+          {/* Someone who has already paid sees their subjects and Share, not an idle pay bar. */}
+          {(selections.length > 0 || !mine?.subjects.length || error) && (
+          <div className="pr-bar">
+            {error && <p className="acct-msg bad" role="alert">{error}</p>}
+            <div className="pr-barrow">
+              <div aria-live="polite">
+                {selections.length === 0
+                  ? <><b>{inr(DEPOSIT)} a subject</b><small>Add one to continue</small></>
+                  : <><b>{plural(selections.length)} · {inr(total)} now</b><small>{inr(later)} later, only if {selections.length === 1 ? "it goes" : "they go"} ahead</small></>}
+              </div>
+              <button type="button" className="pr-pay" disabled={selections.length === 0 || !!busy || !!unconfirmed} onClick={go}>{busy || (selections.length === 0 ? "Pre-register" : `Pay ${inr(total)}`)}</button>
+            </div>
+            {selections.length > 0 && <small className="pr-who">{inr(DEPOSIT)} back for any subject that doesn&rsquo;t reach {TARGET} pre-registrations.</small>}
+            {!user
+              ? selections.length > 0 && <small className="pr-who">Next: sign in with your GITAM Google account.</small>
+              : <small className="pr-who">{user.email} · <button type="button" className="pr-link" onClick={() => void signOut(auth)}>Sign out</button></small>}
+          </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Heading() {
+  return (
+    <>
+      <h1>Help us build Paartha for {SEASON.sessional}</h1>
+      <p>Tell us which subjects you need for {SEASON.exam}. Pre-register for {inr(DEPOSIT)} a subject by <b>{SEASON.closesShort}</b>.</p>
+    </>
+  );
+}
+
+/** Topper or Last-min Hustler for one subject, with everything each one includes. */
+function PackChoice({ id, value, video, open, onChange }: { id: string; value: Pack; video?: string; open: boolean; onChange: (p: Pack) => void }) {
+  const [shown, setShown] = useState(open);
+  return (
+    <div className="pr-packs">
+      <div role="radiogroup" aria-label="Package">
+        {(["topper", "hustler"] as const).map((p) => (
+          <label key={p} className={value === p ? "on" : ""}>
+            <input type="radio" name={`pack-${id}`} checked={value === p} onChange={() => onChange(p)} />
+            <span className="pr-ptop"><b>{PACKS[p].name}</b><b>{inr(PRICE[p])}</b></span>
+            <small>{p === "topper" ? PACKS[p].tag : "Opens 48 hours before the exam"}</small>
+            <span className="pr-now">{inr(DEPOSIT)} now, {inr(PRICE[p] - DEPOSIT)} later</span>
+            {shown && <PackFeatures pack={p} video={video} />}
+          </label>
+        ))}
+      </div>
+      <button type="button" className="pr-more" aria-expanded={shown} onClick={() => setShown(!shown)}>{shown ? "Hide what's included" : "See everything included"}<ChevronDown size={18} aria-hidden /></button>
+    </div>
+  );
+}
+
+function MySubjects({ mine, count, fresh }: { mine: Mine; count: (code: string) => number; fresh: boolean }) {
+  const [shared, setShared] = useState(false);
+  async function share() {
+    const url = `${window.location.origin}/pre-register`;
+    const text = `I've pre-registered for ${mine.subjects.map((s) => s.name).join(", ")} on Paartha. If ${TARGET} of us join, they'll cover it for ${SEASON.sessional}. Closes ${SEASON.closesShort}.`;
+    try {
+      if (navigator.share) { await navigator.share({ text, url }); return; }
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      setShared(true);
+      setTimeout(() => setShared(false), 2500);
+    } catch { /* they closed the share sheet */ }
+  }
+  return (
+    <section className="pr-mine" aria-live="polite">
+      <h2>{fresh && <PartyPopper size={30} aria-hidden />}{fresh ? "You're in. Thank you!" : "You're pre-registered"}</h2>
+      <p>Get your classmates in to reach {TARGET} faster.</p>
+      <ul>
+        {mine.subjects.map((s) => (<li key={s.code}><span><b>{s.name}</b><small>{s.code} · {PACKS[s.package]?.name}</small></span><SubjectProgress n={count(s.code)} target={TARGET} /></li>))}
+      </ul>
+      <button type="button" className="pr-pay" onClick={share}><Share2 size={18} aria-hidden /> {shared ? "Link copied" : "Share with classmates"}</button>
+    </section>
+  );
+}
+
+/** First time on Paartha: two details, then straight on to the payment. */
+function RegisterForm({ user, total, count, busy, error, onSubmit, onBack }: { user: User; total: number; count: number; busy: string; error: string; onSubmit: (name: string, roll: string) => void; onBack: () => void }) {
+  const [name, setName] = useState(user.displayName ?? "");
+  const [roll, setRoll] = useState("");
+  const ok = name.trim().length > 0 && roll.trim().length >= 3;
+  return (
+    <form className="pr-reg" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) onSubmit(name.trim(), roll.trim()); }}>
+      <h1>One last thing</h1>
+      <p className="muted">You&rsquo;re new here, so we&rsquo;ll set up your Paartha account for {user.email}. Your {plural(count)} {count === 1 ? "is" : "are"} saved.</p>
+      <label className="fld">Your name<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={100} required /></label>
+      <label className="fld">Roll number<input value={roll} onChange={(e) => setRoll(e.target.value.toUpperCase())} autoFocus autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={30} required /></label>
+      {error && <p className="acct-msg bad" role="alert">{error}</p>}
+      <button className="pr-pay" type="submit" disabled={!ok || !!busy}>{busy || `Continue to pay ${inr(total)}`}</button>
+      <button className="pr-link" type="button" onClick={onBack}>Back to my subjects</button>
+    </form>
+  );
+}
