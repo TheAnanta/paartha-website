@@ -5,7 +5,7 @@ import { API_BASE } from "@/lib/api";
 import { call } from "@/lib/student";
 import type { Pack } from "@/content/pricing";
 
-export interface Subject { semester: number; code: string; name: string; maths: boolean }
+export interface Subject { semester: number; group: string; code: string; name: string; maths: boolean }
 export interface PreregInfo {
   open: boolean;
   deposit: number;

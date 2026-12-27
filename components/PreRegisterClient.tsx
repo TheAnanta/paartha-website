@@ -10,12 +10,14 @@ import { DEPOSIT, type Pack, PRICE, SEASON, TARGET, VIDEO } from "@/content/pric
 import { ApiError } from "@/lib/api";
 import { auth } from "@/lib/firebase";
 import { isGitamEmail, signInWithGitam } from "@/lib/gitam";
-import { createOrder, getMine, isCode, type Mine, normaliseCode, usePreregistration, verifyOrder } from "@/lib/preregistration";
+import { createOrder, getMine, isCode, type Mine, normaliseCode, type Subject, usePreregistration, verifyOrder } from "@/lib/preregistration";
 import { openCheckout } from "@/lib/razorpay";
 import { signUp, startSession } from "@/lib/student";
 
 const SUPPORT = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "paartha@theananta.in";
 const SAVED = "paartha-prereg";
+/** More subjects than this and a group starts folded, and the search box appears. */
+const LONG = 12;
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 const plural = (n: number) => `${n} subject${n === 1 ? "" : "s"}`;
 const messageOf = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
@@ -34,6 +36,7 @@ export default function PreRegisterClient() {
   const [choosing, setChoosing] = useState(false); // "Change" was pressed on a semester we worked out
   const [picked, setPicked] = useState<Record<string, Pack>>({});
   const [rows, setRows] = useState<Row[]>([{ id: 0, name: "", code: "", pack: "topper" }]);
+  const [find, setFind] = useState("");
   const [step, setStep] = useState<"pick" | "register">("pick");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -222,6 +225,21 @@ export default function PreRegisterClient() {
 
   const students = info.counts.students;
   const count = (code: string) => info.counts.subjects[code] ?? 0;
+  const query = offered.length > LONG ? find.trim().toLowerCase() : "";
+  const found = offered.filter((s) => s.name.toLowerCase().includes(query) || s.code.includes(normaliseCode(query) || "-"));
+  const card = (s: Subject) => {
+    const pack = picked[s.code], video = s.maths ? VIDEO.maths : VIDEO.other;
+    return (
+      <li key={s.code} className={`pr-card${pack ? " on" : ""}`}>
+        <button type="button" className="pr-head" aria-pressed={!!pack} disabled={!pack && full} onClick={() => toggle(s.code)}>
+          <span className="pr-tick" aria-hidden>{pack && <Check size={17} strokeWidth={3.5} />}</span>
+          <span className="pr-name"><b>{s.name}</b><small>{s.code} · {video}</small></span>
+          <SubjectProgress n={count(s.code)} target={info.target} />
+        </button>
+        {pack && <PackChoice id={s.code} value={pack} video={video} open={selections[0]?.code === s.code} onChange={(p) => setPicked((o) => ({ ...o, [s.code]: p }))} />}
+      </li>
+    );
+  };
   const needChips = semester === null || choosing || mine?.semester == null;
 
   return (
@@ -255,7 +273,7 @@ export default function PreRegisterClient() {
               <legend>Which semester are you in?</legend>
               <div>
                 {info.semesters.map((n) => (
-                  <label key={n}><input type="radio" name="semester" checked={semester === n} onChange={() => { setSemester(n); setChoosing(false); setError(""); }} /><span><span className="sr">Semester </span>{n}</span></label>
+                  <label key={n}><input type="radio" name="semester" checked={semester === n} onChange={() => { setSemester(n); setChoosing(false); setFind(""); setError(""); }} /><span><span className="sr">Semester </span>{n}</span></label>
                 ))}
               </div>
             </fieldset>
@@ -266,21 +284,18 @@ export default function PreRegisterClient() {
           {semester !== null && offered.length > 0 && (
             <section aria-labelledby="pr-pick">
               <h2 className="pr-h" id="pr-pick">Pick your subjects</h2>
-              <ul className="pr-list">
-                {offered.map((s) => {
-                  const pack = picked[s.code];
-                  return (
-                    <li key={s.code} className={`pr-card${pack ? " on" : ""}`}>
-                      <button type="button" className="pr-head" aria-pressed={!!pack} disabled={!pack && full} onClick={() => toggle(s.code)}>
-                        <span className="pr-tick" aria-hidden>{pack && <Check size={17} strokeWidth={3.5} />}</span>
-                        <span className="pr-name"><b>{s.name}</b><small>{s.code} · {s.maths ? VIDEO.maths : VIDEO.other}</small></span>
-                        <SubjectProgress n={count(s.code)} target={info.target} />
-                      </button>
-                      {pack && <PackChoice id={s.code} value={pack} video={s.maths ? VIDEO.maths : VIDEO.other} open={selections[0]?.code === s.code} onChange={(p) => setPicked((o) => ({ ...o, [s.code]: p }))} />}
-                    </li>
-                  );
-                })}
-              </ul>
+              {offered.length > LONG && <input className="pr-find" type="search" value={find} placeholder="Search by name or code" aria-label="Search subjects" onChange={(e) => setFind(e.target.value)} />}
+              {query ? (
+                found.length > 0 ? <ul className="pr-list">{found.map(card)}</ul> : <p className="pr-sub" role="status">No match. Type your subject in below and we&rsquo;ll count it.</p>
+              ) : [...new Set(offered.map((s) => s.group))].map((group) => {
+                const items = offered.filter((s) => s.group === group), chosen = items.filter((s) => picked[s.code]).length;
+                return (
+                  <details key={`${semester}-${group}`} className="pr-group" open={items.length <= LONG}>
+                    <summary><b>{group}</b><small>{plural(items.length)}{chosen > 0 && `, ${chosen} picked`}</small><ChevronDown size={20} aria-hidden /></summary>
+                    <ul className="pr-list">{items.map(card)}</ul>
+                  </details>
+                );
+              })}
             </section>
           )}
 
