@@ -89,6 +89,9 @@ export default function PreRegisterClient() {
     return () => { stale = true; };
   }, [roll]);
 
+  /** The signed-in account isn't the one linked to the roll number. Only for someone without an account yet. */
+  const wrongEmail = !mine && !!user && !!who && who.email !== user.email?.toLowerCase();
+
   const paidCodes = useMemo(() => new Set(mine?.subjects.map((s) => s.code)), [mine]);
   const listed = useMemo(() => new Map(info?.subjects.map((s) => [s.code, s])), [info]);
   // A subject already picked stays in view when the semester changes, since it is still being paid for.
@@ -205,7 +208,7 @@ export default function PreRegisterClient() {
       let u = user;
       if (!u) {
         setBusy("Signing you in…");
-        u = await signInWithGitam(); // nothing may be awaited before this, or the pop-up is blocked
+        u = await signInWithGitam(who?.email); // nothing may be awaited before this, or the pop-up is blocked
         if (!u) return;
         setUser(u);
       }
@@ -224,6 +227,9 @@ export default function PreRegisterClient() {
   const register = (name: string, roll: string) => void run(async () => {
     if (!user) return;
     setBusy("Setting up your account…");
+    // Checked again here because the roll number can be changed on this form.
+    const linked = await lookUpRoll(roll).catch(() => null);
+    if (linked && linked.email !== user.email?.toLowerCase()) throw new Error(`${roll} is linked to ${linked.email}. Go back, sign out and sign in with that account.`);
     try {
       await signUp(await user.getIdToken(), { name, roll_number: roll, semester: semester ?? undefined, photo_url: user.photoURL });
     } catch (e) {
@@ -303,7 +309,8 @@ export default function PreRegisterClient() {
                 {roll.length === 10 && !unlocked ? "Please check it: roll numbers start with the year you joined." : "All 10 digits. It tells us your semester and shows your subjects."}
               </p>
               <div aria-live="polite">
-                {who && <p className="pr-who-is"><Check size={20} strokeWidth={3} aria-hidden /><span><b>{who.name}</b><small>{who.email}</small>Use this email when you sign in.</span></p>}
+                {who && !wrongEmail && <p className="pr-who-is"><Check size={20} strokeWidth={3} aria-hidden /><span><b>{who.name}</b><small>{who.email}</small>Use this email when you sign in.</span></p>}
+                {wrongEmail && <p className="pr-recheck" role="alert">{roll} is linked to {who.email}, but you&rsquo;re signed in as {user.email}. Check the roll number, or <button type="button" className="pr-link" onClick={() => void signOut(auth)}>sign out</button> and use the linked account.</p>}
                 {who === null && <p className="pr-recheck">We couldn&rsquo;t find {roll}. Please recheck it: your payment and pre-registration go to this roll number and the email linked to it.</p>}
               </div>
             </div>
@@ -384,7 +391,7 @@ export default function PreRegisterClient() {
                   ? <><b>{inr(DEPOSIT)} a subject</b><small>Add one to continue</small></>
                   : <><b>{plural(selections.length)} · {inr(total)} now</b><small>{inr(later)} later, only if {selections.length === 1 ? "it goes" : "they go"} ahead</small></>}
               </div>
-              <button type="button" className="pr-pay" disabled={!unlocked || selections.length === 0 || !!busy || !!unconfirmed} onClick={go}>{busy || (!unlocked || selections.length === 0 ? "Pre-register" : `Pay ${inr(total)}`)}</button>
+              <button type="button" className="pr-pay" disabled={!unlocked || wrongEmail || selections.length === 0 || !!busy || !!unconfirmed} onClick={go}>{busy || (!unlocked || selections.length === 0 ? "Pre-register" : `Pay ${inr(total)}`)}</button>
             </div>
             {selections.length > 0 && <small className="pr-who">{inr(DEPOSIT)} back for any subject that doesn&rsquo;t reach {TARGET} pre-registrations.</small>}
             {!user

@@ -10,11 +10,13 @@ export const isGitamEmail = (email: string | null | undefined) => /^[^@\s]+@(stu
 
 /**
  * Google sign-in for GITAM accounts. Call it straight from a click, before awaiting anything, or the browser blocks the pop-up.
+ * `hint` is the email to pre-fill, when the roll number told us it.
  * Returns null when the visitor closed the window; throws an Error whose message can be shown as it is.
  */
-export async function signInWithGitam(): Promise<User | null> {
+export async function signInWithGitam(hint?: string): Promise<User | null> {
   const google = new GoogleAuthProvider();
-  google.setCustomParameters({ prompt: "select_account" }); // most students are also signed in to a personal account
+  // Without a hint, show the chooser: most students are also signed in to a personal account.
+  google.setCustomParameters(hint ? { login_hint: hint } : { prompt: "select_account" });
   let user: User;
   try {
     user = (await signInWithPopup(auth, google)).user;

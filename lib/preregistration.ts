@@ -36,7 +36,7 @@ export const isCode = (code: string) => /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{5,12}$/.te
 /** GITAM roll numbers are ten digits starting with the joining year. */
 export const isRoll = (roll: string) => /^20\d{8}$/.test(roll);
 
-/** The masked name and email held for a roll number; null when we don't have it. */
+/** The masked name and the linked email held for a roll number; null when we don't have it. */
 export async function lookUpRoll(roll_number: string): Promise<{ name: string; email: string } | null> {
   const res = await fetch(`${API_BASE}/pre-registrations/roll`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ roll_number }) });
   if (!res.ok) throw new Error(String(res.status));
