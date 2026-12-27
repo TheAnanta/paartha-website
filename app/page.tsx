@@ -67,26 +67,26 @@ export default function Home() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
-      <div className="topbar"><Link href="/pre-register">{SEASON.sessional} pre-registration is open until {SEASON.closesShort} <ArrowRight size={16} aria-hidden /></Link></div>
+      <div className="topbar"><Link href="/pre-register">Help us build Paartha for {SEASON.sessional} <ArrowRight size={16} aria-hidden /></Link></div>
       <Header />
       <PushPrompt />
       <main className="hv">
         <section className="herox">
           <div className="wrap herogrid">
             <div className="hcopy">
-              <p className="kicker"><Sparkles size={16} aria-hidden /> {SEASON.sessional} · {SEASON.exam}</p>
-              <h1>Help us build Paartha <em>for {SEASON.sessional}.</em></h1>
+              <p className="kicker"><Sparkles size={16} aria-hidden /> Exam prep for engineering students</p>
+              <h1>Know what to study next. <em>Even the night before.</em></h1>
               <ul className="ticks">
-                <li><Check size={20} strokeWidth={3} aria-hidden /> In-depth videos for maths and one-shots for other subjects, with Topper</li>
                 <li><Check size={20} strokeWidth={3} aria-hidden /> Notes, important questions, cheatsheets and quizzes for every unit</li>
-                <li><Check size={20} strokeWidth={3} aria-hidden /> You choose the subjects: {TARGET} pre-registrations and we cover it, or your ₹{DEPOSIT} comes back</li>
+                <li><Check size={20} strokeWidth={3} aria-hidden /> A study plan built around your exam dates</li>
+                <li><Check size={20} strokeWidth={3} aria-hidden /> Written for your university syllabus, by the people who teach it</li>
               </ul>
               <div className="ctas">
                 <Link className="big yellow" href="/pre-register">Pre-register for ₹{DEPOSIT}</Link>
                 <a className="big ghostw" href="#download">Get the app</a>
               </div>
               <LiveCount className="livecount hlive" />
-              <p className="fine">Closes {SEASON.closes}. For GITAM students.</p>
+              <p className="fine">{SEASON.sessional} is on {SEASON.exam}. Pre-registration closes {SEASON.closes}. For GITAM students.</p>
             </div>
             <div className="hart">
               {/* <div className="blob" aria-hidden /> */}
@@ -98,7 +98,7 @@ export default function Home() {
           <div className="wrap duo">
             <div className="duocard dyellow">
               <h2>Pre-register your subjects</h2>
-              <p>₹{DEPOSIT} a subject now, and it comes off the price.</p>
+              <p>₹{DEPOSIT} a subject now, and it comes off the price. At {TARGET} pre-registrations we cover the subject; if not, you get it back.</p>
               <Link className="big navy" href="/pre-register">Pick your subjects <ArrowRight size={18} aria-hidden /></Link>
             </div>
             <div className="duocard dred">

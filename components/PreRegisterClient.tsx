@@ -79,7 +79,9 @@ export default function PreRegisterClient() {
   const paidCodes = useMemo(() => new Set(mine?.subjects.map((s) => s.code)), [mine]);
   const listed = useMemo(() => new Map(info?.subjects.map((s) => [s.code, s])), [info]);
   // A subject already picked stays in view when the semester changes, since it is still being paid for.
-  const offered = info?.subjects.filter((s) => (s.semester === semester || picked[s.code]) && !paidCodes.has(s.code)) ?? [];
+  // One taken in several semesters shows once: under the chosen semester if it is there, otherwise where it is listed first.
+  const offered = info?.subjects.filter((s, i, all) => !paidCodes.has(s.code) && (s.semester === semester
+    || (picked[s.code] && !all.some((o, j) => o.code === s.code && (o.semester === semester || j < i))))) ?? [];
 
   /** Why a typed-in row doesn't count yet ("" when it does, or when it is simply empty). */
   const problemWith = (r: Row, i: number): string => {
