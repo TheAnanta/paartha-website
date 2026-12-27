@@ -5,13 +5,15 @@ import Strip from "@/components/Strip";
 import FaqList from "@/components/FaqList";
 import Educators from "@/components/Educators";
 import Testimonials from "@/components/Testimonials";
-import { ArrowRight, BookOpenCheck, CalendarCheck, Check, ClipboardCheck, FileText, Flame, ListChecks, Moon, Network, Sparkles, Target, Trophy, Zap } from "lucide-react";
+import { ArrowRight, BookOpenCheck, CalendarCheck, Check, ClipboardCheck, FileText, Flame, ListChecks, Moon, Network, Play, Sparkles, Target, Trophy, Zap } from "lucide-react";
 import { FAQ } from "@/content/faq";
 import "./home.css";
 import NotifyButton from "@/components/NotifyButton";
 import PushPrompt from "@/components/PushPrompt";
 import PersonCard from "@/components/PersonCard";
 import PriceCard from "@/components/PriceCard";
+import LiveCount from "@/components/LiveCount";
+import { DEPOSIT, SEASON, TARGET } from "@/content/pricing";
 import { SARATHI, slugify } from "@/content/sarathi";
 import { DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/seo";
 
@@ -38,6 +40,7 @@ const why = [
 ];
 
 const inside = [
+  { t: "Videos", I: Play, d: "In-depth videos for maths subjects and one-shot videos for the others, with the Topper package." },
   { t: "Notes", I: FileText, d: "Exam-focused notes you read page by page, with bookmarks." },
   { t: "Important questions", I: ListChecks, d: "Grouped by marks, per unit, with model answers." },
   { t: "Cheatsheets and flashcards", I: Zap, d: "Fast-prep sheets for the night before the exam." },
@@ -46,7 +49,7 @@ const inside = [
   { t: "Study plan", I: CalendarCheck, d: "A week plan that puts the best resources first." },
 ];
 
-const TICKER = ["know what to study next", "important questions by marks", "the night before, sorted", "notes · cheatsheets · quizzes", "now live on Android, iOS, macOS and Windows"];
+const TICKER = [`${SEASON.sessional} pre-registration closes ${SEASON.closesShort}`, "in-depth maths videos", "one-shot videos", "important questions by marks", "the night before, sorted", "notes · cheatsheets · quizzes", "now live on Android, iOS, macOS and Windows"];
 
 export default function Home() {
   const faq = FAQ.flatMap((g) => g.items).filter((i) => !/stuck|ticket|refund|language/i.test(i.q)).slice(0, 8);
@@ -64,7 +67,7 @@ export default function Home() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
-      <div className="topbar"><Link href="/courses">Paartha is live · Get your courses now <ArrowRight size={16} aria-hidden /></Link></div>
+      <div className="topbar"><Link href="/pre-register">Help us build Paartha for {SEASON.sessional} <ArrowRight size={16} aria-hidden /></Link></div>
       <Header />
       <PushPrompt />
       <main className="hv">
@@ -79,10 +82,11 @@ export default function Home() {
                 <li><Check size={20} strokeWidth={3} aria-hidden /> Written for your university syllabus, by the people who teach it</li>
               </ul>
               <div className="ctas">
-                <Link className="big yellow" href="/courses">Get your courses</Link>
+                <Link className="big yellow" href="/pre-register">Pre-register for ₹{DEPOSIT}</Link>
                 <a className="big ghostw" href="#download">Get the app</a>
               </div>
-              <p className="fine">Live now on Android, iOS, macOS and Windows</p>
+              <LiveCount className="livecount hlive" />
+              <p className="fine">{SEASON.sessional} is on {SEASON.exam}. Pre-registration closes {SEASON.closes}. For GITAM students.</p>
             </div>
             <div className="hart">
               {/* <div className="blob" aria-hidden /> */}
@@ -93,9 +97,9 @@ export default function Home() {
           </div>
           <div className="wrap duo">
             <div className="duocard dyellow">
-              <h2>Get your courses</h2>
-              <p>Pick your subjects and start revising today.</p>
-              <Link className="big navy" href="/courses">Browse courses <ArrowRight size={18} aria-hidden /></Link>
+              <h2>Pre-register your subjects</h2>
+              <p>₹{DEPOSIT} a subject now, and it comes off the price. At {TARGET} pre-registrations we cover the subject; if not, you get it back.</p>
+              <Link className="big navy" href="/pre-register">Pick your subjects <ArrowRight size={18} aria-hidden /></Link>
             </div>
             <div className="duocard dred">
               <h2>Get the app on any device</h2>
@@ -117,7 +121,7 @@ export default function Home() {
           <h2 className="h2">What do you need right now?</h2>
           <div className="needs">
             {needs.map(({ t, I, c }) => (
-              <Link href="/courses" className={`need n-${c}`} key={t}><span>{t}</span><I size={34} strokeWidth={2} aria-hidden /><ArrowRight className="go" size={18} aria-hidden /></Link>
+              <Link href="/pre-register" className={`need n-${c}`} key={t}><span>{t}</span><I size={34} strokeWidth={2} aria-hidden /><ArrowRight className="go" size={18} aria-hidden /></Link>
             ))}
           </div>
         </section>

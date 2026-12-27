@@ -1,7 +1,7 @@
 "use client";
 
 import { getApp, getApps, initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
+import { connectAuthEmulator, getAuth } from "firebase/auth";
 
 // The public identifiers of Paartha's Firebase web app (they are not secrets); override them with NEXT_PUBLIC_FIREBASE_* if needed.
 const config = {
@@ -14,3 +14,7 @@ const config = {
 
 export const firebaseApp = getApps().length ? getApp() : initializeApp(config);
 export const auth = getAuth(firebaseApp);
+// Local testing only: sign in against the Firebase Auth emulator. Never part of a production build.
+if (process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR && !auth.emulatorConfig) {
+  connectAuthEmulator(auth, process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR, { disableWarnings: true });
+}

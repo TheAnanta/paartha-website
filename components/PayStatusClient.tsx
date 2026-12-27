@@ -17,5 +17,5 @@ export default function PayStatusClient() {
     sent.current = true;
     reportToHost({ status: success ? "success" : "failure", paymentId, ...(success ? {} : { code }) });
   }, [success, paymentId, code]);
-  return success ? <PaymentSuccess paymentId={paymentId} /> : <PaymentFailure code={code} paymentId={paymentId} retryHref={paymentId ? `/pay/${encodeURIComponent(paymentId)}` : "/cart"} />;
+  return success ? <PaymentSuccess paymentId={paymentId} /> : <PaymentFailure code={code} paymentId={paymentId} retryHref={paymentId ? `/pay/${encodeURIComponent(paymentId)}` : "/support"} />;
 }

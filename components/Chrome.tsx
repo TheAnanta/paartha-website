@@ -13,8 +13,7 @@ export function Header({ cta = true }: { cta?: boolean }) {
         <Link href="/support">Support</Link>
         <Link href="/terms">Terms</Link>
         <Link href="/privacy">Privacy</Link>
-        <Link href="/account">Account</Link>
-        {cta && <Link href="/courses" className="navcta">Get courses</Link>}
+        {cta && <Link href="/pre-register" className="navcta">Pre-register</Link>}
       </nav>
       <MobileMenu cta={cta} />
     </header>

@@ -1,23 +1,20 @@
-// What the home page's price card shows. These are the API's prices (backend `services/packages.ts` and the `Pricing` table), typed
-// in here: change both together, and change `SEASON` when the sessional switch moves.
+// What the home page and the pre-registration page show. The prices, dates and target are enforced by the API
+// (backend `services/preregistration.ts`), typed in here: change both together.
 export type Pack = "topper" | "hustler";
-export type Year = "first" | "other";
-export const SIZES = [1, 2, 3, 4] as const;
-export type Size = (typeof SIZES)[number];
 
-export const SEASON = { sessional: "Sessional 2", units: "3–5", previewUnit: 3 };
+export const SEASON = { sessional: "Sessional 1", exam: "28 January 2027", closes: "10 January 2027", closesShort: "10 January" };
 
-/** One subject on its own. */
-export const SINGLE: Record<Pack, number> = { topper: 125, hustler: 80 };
+/** Rupees paid now per subject; it comes off the package price. */
+export const DEPOSIT = 20;
+/** Pre-registrations a subject needs to go ahead. */
+export const TARGET = 100;
+export const PRICE: Record<Pack, number> = { topper: 125, hustler: 80 };
 
-/** A bundle of 2, 3 or 4 subjects. First-year prices apply when every subject in the bundle is first-year. */
-export const BUNDLES: Record<Year, Record<Pack, Record<Exclude<Size, 1>, number>>> = {
-  first: { topper: { 2: 200, 3: 240, 4: 320 }, hustler: { 2: 125, 3: 150, 4: 200 } },
-  other: { topper: { 2: 220, 3: 320, 4: 400 }, hustler: { 2: 140, 3: 200, 4: 250 } },
-};
+export const VIDEO = { maths: "In-depth videos", other: "One-shot video", both: "In-depth maths videos, one-shots for other subjects" };
 
-/** What each package opens, in the order the app lists it. */
-export const FEATURES: { label: string; hustler: boolean }[] = [
+/** What each package opens. The first line is the videos, worded per subject. */
+export const FEATURES: { label: string; hustler: boolean; video?: boolean }[] = [
+  { label: VIDEO.both, hustler: false, video: true },
   { label: "Condensed notes", hustler: true },
   { label: "Important questions", hustler: true },
   { label: "Detailed notes", hustler: false },
