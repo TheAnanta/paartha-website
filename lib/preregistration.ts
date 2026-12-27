@@ -36,12 +36,15 @@ export const isCode = (code: string) => /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{5,12}$/.te
 /** GITAM roll numbers are ten digits starting with the joining year. */
 export const isRoll = (roll: string) => /^20\d{8}$/.test(roll);
 
-/** The masked name and the linked email held for a roll number; null when we don't have it. */
-export async function lookUpRoll(roll_number: string): Promise<{ name: string; email: string } | null> {
-  const res = await fetch(`${API_BASE}/pre-registrations/roll`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ roll_number }) });
+async function askRoll(path: string, roll_number: string) {
+  const res = await fetch(`${API_BASE}/pre-registrations/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ roll_number }) });
   if (!res.ok) throw new Error(String(res.status));
-  return (await res.json()).student;
+  return res.json();
 }
+/** The masked name and email held for a roll number, to show; null when we don't have it. */
+export const lookUpRoll = async (roll: string): Promise<{ name: string; email: string } | null> => (await askRoll("roll", roll)).student;
+/** The whole linked email: for Google sign-in and the match check, never for the screen. */
+export const linkedEmail = async (roll: string): Promise<string | null> => (await askRoll("roll/email", roll)).email;
 
 const EVERY = 15_000;
 

@@ -10,7 +10,7 @@ import { DEPOSIT, type Pack, PRICE, SEASON, TARGET, VIDEO } from "@/content/pric
 import { ApiError } from "@/lib/api";
 import { auth } from "@/lib/firebase";
 import { isGitamEmail, signInWithGitam } from "@/lib/gitam";
-import { createOrder, getMine, isCode, isRoll, lookUpRoll, type Mine, normaliseCode, type Subject, usePreregistration, verifyOrder } from "@/lib/preregistration";
+import { createOrder, getMine, isCode, isRoll, linkedEmail, lookUpRoll, type Mine, normaliseCode, type Subject, usePreregistration, verifyOrder } from "@/lib/preregistration";
 import { openCheckout } from "@/lib/razorpay";
 import { signUp, startSession } from "@/lib/student";
 
@@ -35,6 +35,8 @@ export default function PreRegisterClient() {
   const [roll, setRoll] = useState("");
   /** Who the roll number belongs to: undefined while unknown, null when we don't have it. */
   const [who, setWho] = useState<{ name: string; email: string } | null>();
+  /** The whole email linked to the roll number. Never rendered. */
+  const [linked, setLinked] = useState<string | null>(null);
   const [semester, setSemester] = useState<number | null>(null);
   const [choosing, setChoosing] = useState(false); // "Change" was pressed on a semester we worked out
   const [picked, setPicked] = useState<Record<string, Pack>>({});
@@ -90,7 +92,7 @@ export default function PreRegisterClient() {
   }, [roll]);
 
   /** The signed-in account isn't the one linked to the roll number. Only for someone without an account yet. */
-  const wrongEmail = !mine && !!user && !!who && who.email !== user.email?.toLowerCase();
+  const wrongEmail = !mine && !!user && !!linked && linked !== user.email?.toLowerCase();
 
   const paidCodes = useMemo(() => new Set(mine?.subjects.map((s) => s.code)), [mine]);
   const listed = useMemo(() => new Map(info?.subjects.map((s) => [s.code, s])), [info]);
@@ -120,6 +122,16 @@ export default function PreRegisterClient() {
   const full = selections.length >= max;
   const total = selections.length * DEPOSIT;
   const later = selections.reduce((s, x) => s + PRICE[x.package] - DEPOSIT, 0);
+
+  // Fetched once it is about to be needed, so it is ready when the button is tapped: a pop-up opened after waiting is blocked.
+  const needLinked = !mine && !!who && (!!user || selections.length > 0);
+  useEffect(() => {
+    setLinked(null);
+    if (!needLinked) return;
+    let stale = false;
+    linkedEmail(roll).then((e) => { if (!stale) setLinked(e); }).catch(() => { /* sign-in shows the account chooser instead */ });
+    return () => { stale = true; };
+  }, [roll, needLinked]);
 
   // Filling the last row in brings the next empty one, until the limit.
   const lastDone = rows.length === 0 || counts(rows[rows.length - 1], rows.length - 1);
@@ -208,7 +220,7 @@ export default function PreRegisterClient() {
       let u = user;
       if (!u) {
         setBusy("Signing you in…");
-        u = await signInWithGitam(who?.email); // nothing may be awaited before this, or the pop-up is blocked
+        u = await signInWithGitam(linked ?? undefined); // nothing may be awaited before this, or the pop-up is blocked
         if (!u) return;
         setUser(u);
       }
@@ -228,8 +240,8 @@ export default function PreRegisterClient() {
     if (!user) return;
     setBusy("Setting up your account…");
     // Checked again here because the roll number can be changed on this form.
-    const linked = await lookUpRoll(roll).catch(() => null);
-    if (linked && linked.email !== user.email?.toLowerCase()) throw new Error(`${roll} is linked to ${linked.email}. Go back, sign out and sign in with that account.`);
+    const expected = await linkedEmail(roll).catch(() => null);
+    if (expected && expected !== user.email?.toLowerCase()) throw new Error(`${roll} is linked to a different email. Go back, sign out and sign in with that account.`);
     try {
       await signUp(await user.getIdToken(), { name, roll_number: roll, semester: semester ?? undefined, photo_url: user.photoURL });
     } catch (e) {
@@ -310,7 +322,7 @@ export default function PreRegisterClient() {
               </p>
               <div aria-live="polite">
                 {who && !wrongEmail && <p className="pr-who-is"><Check size={20} strokeWidth={3} aria-hidden /><span><b>{who.name}</b><small>{who.email}</small>Use this email when you sign in.</span></p>}
-                {wrongEmail && <p className="pr-recheck" role="alert">{roll} is linked to {who.email}, but you&rsquo;re signed in as {user.email}. Check the roll number, or <button type="button" className="pr-link" onClick={() => void signOut(auth)}>sign out</button> and use the linked account.</p>}
+                {wrongEmail && <p className="pr-recheck" role="alert">{roll} is linked to {who?.email}, but you&rsquo;re signed in as {user.email}. Check the roll number, or <button type="button" className="pr-link" onClick={() => void signOut(auth)}>sign out</button> and use the linked account.</p>}
                 {who === null && <p className="pr-recheck">We couldn&rsquo;t find {roll}. Please recheck it: your payment and pre-registration go to this roll number and the email linked to it.</p>}
               </div>
             </div>
