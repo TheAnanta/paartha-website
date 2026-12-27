@@ -10,7 +10,7 @@ import { DEPOSIT, type Pack, PRICE, SEASON, TARGET, VIDEO } from "@/content/pric
 import { ApiError } from "@/lib/api";
 import { auth } from "@/lib/firebase";
 import { isGitamEmail, signInWithGitam } from "@/lib/gitam";
-import { createOrder, getMine, isCode, isRoll, type Mine, normaliseCode, type Subject, usePreregistration, verifyOrder } from "@/lib/preregistration";
+import { createOrder, getMine, isCode, isRoll, lookUpRoll, type Mine, normaliseCode, type Subject, usePreregistration, verifyOrder } from "@/lib/preregistration";
 import { openCheckout } from "@/lib/razorpay";
 import { signUp, startSession } from "@/lib/student";
 
@@ -33,6 +33,8 @@ export default function PreRegisterClient() {
   const [user, setUser] = useState<User | null>(null);
   const [mine, setMine] = useState<Mine | null>(null);
   const [roll, setRoll] = useState("");
+  /** Who the roll number belongs to: undefined while unknown, null when we don't have it. */
+  const [who, setWho] = useState<{ name: string; email: string } | null>();
   const [semester, setSemester] = useState<number | null>(null);
   const [choosing, setChoosing] = useState(false); // "Change" was pressed on a semester we worked out
   const [picked, setPicked] = useState<Record<string, Pack>>({});
@@ -78,6 +80,14 @@ export default function PreRegisterClient() {
     setUser(u);
     try { takeMine(await getMine(await u.getIdToken())); } catch { /* not registered yet, or offline: paying will find out */ }
   }), [takeMine]);
+
+  useEffect(() => {
+    setWho(undefined);
+    if (!isRoll(roll)) return;
+    let stale = false; // an older answer must not land on a newer number
+    lookUpRoll(roll).then((s) => { if (!stale) setWho(s); }).catch(() => { /* the page works without it */ });
+    return () => { stale = true; };
+  }, [roll]);
 
   const paidCodes = useMemo(() => new Set(mine?.subjects.map((s) => s.code)), [mine]);
   const listed = useMemo(() => new Map(info?.subjects.map((s) => [s.code, s])), [info]);
@@ -292,6 +302,10 @@ export default function PreRegisterClient() {
               <p id="pr-rollnote" className={roll.length === 10 && !unlocked ? "pr-hint" : "pr-sub"}>
                 {roll.length === 10 && !unlocked ? "Please check it: roll numbers start with the year you joined." : "All 10 digits. It tells us your semester and shows your subjects."}
               </p>
+              <div aria-live="polite">
+                {who && <p className="pr-who-is"><Check size={20} strokeWidth={3} aria-hidden /><span><b>{who.name}</b><small>{who.email}</small>Use this email when you sign in.</span></p>}
+                {who === null && <p className="pr-recheck">We couldn&rsquo;t find {roll}. Please recheck it: your payment and pre-registration go to this roll number and the email linked to it.</p>}
+              </div>
             </div>
           )}
 
