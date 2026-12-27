@@ -134,16 +134,17 @@ export default function Home() {
         </section>
       </main>
       <Footer />
-      <Link className="botbar" href="/pre-register" aria-label={`Help us build Paartha for ${SEASON.sessional}`}>
-        <span className="botbar-track" aria-hidden>
+      <Link className="botbar" href="/pre-register" aria-label={`Help us build Paartha for ${SEASON.sessional}. Secure your subjects now: pre-register for ₹${DEPOSIT}`}>
+        <span className="botbar-window" aria-hidden><span className="botbar-track">
           {[0, 1].map((half) => (
             <span className="botbar-half" key={half}>
               {[0, 1, 2, 3, 4, 5].map((i) => (
-                <span className="botbar-item" key={i}>Help us build Paartha for {SEASON.sessional} <ArrowRight size={16} /></span>
+                <span className="botbar-item" key={i}>Help us build Paartha for {SEASON.sessional} | Secure your subjects now <ArrowRight size={16} /></span>
               ))}
             </span>
           ))}
-        </span>
+        </span></span>
+        <span className="botbar-cta" aria-hidden>Pre-register · ₹{DEPOSIT}</span>
       </Link>
     </>
   );
