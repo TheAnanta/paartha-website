@@ -5,11 +5,12 @@ import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SubjectProgress } from "@/components/LiveCount";
+import PushPrompt from "@/components/PushPrompt";
 import { PackFeatures, PACKS } from "@/components/packs";
 import { DEPOSIT, type Pack, PRICE, SEASON, TARGET, VIDEO } from "@/content/pricing";
 import { ApiError } from "@/lib/api";
 import { auth } from "@/lib/firebase";
-import { isGitamEmail, signInWithGitam } from "@/lib/gitam";
+import { domainFor, isGitamEmail, onDomain, signInWithGitam } from "@/lib/gitam";
 import { createOrder, getMine, isCode, isRoll, linkedEmail, lookUpRoll, type Mine, normaliseCode, type Subject, usePreregistration, verifyOrder } from "@/lib/preregistration";
 import { openCheckout } from "@/lib/razorpay";
 import { signUp, startSession } from "@/lib/student";
@@ -93,6 +94,9 @@ export default function PreRegisterClient() {
 
   /** The signed-in account isn't the one linked to the roll number. Only for someone without an account yet. */
   const wrongEmail = !mine && !!user && !!linked && linked !== user.email?.toLowerCase();
+  /** The GITAM domain this roll number has to sign in with. */
+  const domain = isRoll(roll) ? domainFor(roll) : undefined;
+  const wrongDomain = !mine && !!user && !!domain && !onDomain(user.email, domain);
 
   const paidCodes = useMemo(() => new Set(mine?.subjects.map((s) => s.code)), [mine]);
   const listed = useMemo(() => new Map(info?.subjects.map((s) => [s.code, s])), [info]);
@@ -220,8 +224,12 @@ export default function PreRegisterClient() {
       let u = user;
       if (!u) {
         setBusy("Signing you in…");
-        u = await signInWithGitam(linked ?? undefined); // nothing may be awaited before this, or the pop-up is blocked
+        u = await signInWithGitam(domain && onDomain(linked, domain) ? linked! : undefined, domain); // nothing may be awaited before this, or the pop-up is blocked
         if (!u) return;
+        if (domain && !onDomain(u.email, domain)) {
+          await signOut(auth);
+          throw new Error(`${roll} signs in with an @${domain} account, not ${u.email}.`);
+        }
         setUser(u);
         // They may have picked another account than the one pre-filled. Block it before anything is created or paid.
         const expected = isRoll(roll) ? linked ?? (await linkedEmail(roll).catch(() => null)) : null;
@@ -246,6 +254,7 @@ export default function PreRegisterClient() {
     if (!user) return;
     setBusy("Setting up your account…");
     // Checked again here because the roll number can be changed on this form.
+    if (!onDomain(user.email, domainFor(roll))) throw new Error(`${roll} signs in with an @${domainFor(roll)} account. Go back, sign out and use that one.`);
     const expected = await linkedEmail(roll).catch(() => null);
     if (expected && expected !== user.email?.toLowerCase()) throw new Error(`${roll} is linked to a different email. Go back, sign out and sign in with that account.`);
     try {
@@ -287,7 +296,7 @@ export default function PreRegisterClient() {
           <span className="pr-name"><b>{s.name}</b><small>{s.code} · {video}</small></span>
           <SubjectProgress n={count(s.code)} target={info.target} />
         </button>
-        {pack && <PackChoice id={s.code} value={pack} video={video} open={selections[0]?.code === s.code} onChange={(p) => setPicked((o) => ({ ...o, [s.code]: p }))} />}
+        {pack && <PackChoice id={s.code} value={pack} maths={s.maths} open={selections[0]?.code === s.code} onChange={(p) => setPicked((o) => ({ ...o, [s.code]: p }))} />}
       </li>
     );
   };
@@ -308,6 +317,8 @@ export default function PreRegisterClient() {
         </section>
       )}
 
+      {justPaid && <PushPrompt />}
+
       {mine && mine.subjects.length > 0 && <MySubjects mine={mine} count={count} fresh={justPaid} />}
 
       {!info.open ? (
@@ -327,9 +338,10 @@ export default function PreRegisterClient() {
                 {roll.length === 10 && !unlocked ? "Please check it: roll numbers start with the year you joined." : "All 10 digits. It tells us your semester and shows your subjects."}
               </p>
               <div aria-live="polite">
-                {who && !wrongEmail && <p className="pr-who-is"><Check size={20} strokeWidth={3} aria-hidden /><span><b>{who.name}</b><small>{who.email}</small>Use this email when you sign in.</span></p>}
+                {who && !wrongEmail && !wrongDomain && <p className="pr-who-is"><Check size={20} strokeWidth={3} aria-hidden /><span><b>{who.name}</b><small>{who.email}</small>Use this email when you sign in.</span></p>}
+                {wrongDomain && !wrongEmail && <p className="pr-recheck" role="alert">{roll} signs in with an @{domain} account, but you&rsquo;re signed in as {user.email}. Check the roll number, or <button type="button" className="pr-link" onClick={() => void signOut(auth)}>sign out</button> and use that one.</p>}
                 {wrongEmail && <p className="pr-recheck" role="alert">{roll} is linked to {who?.email}, but you&rsquo;re signed in as {user.email}. Check the roll number, or <button type="button" className="pr-link" onClick={() => void signOut(auth)}>sign out</button> and use the linked account.</p>}
-                {who === null && <p className="pr-recheck">We couldn&rsquo;t find {roll}. Please recheck it: your payment and pre-registration go to this roll number and the email linked to it.</p>}
+                {who === null && <p className="pr-sub">New to Paartha? Check that {roll} is your roll number, then carry on. Your pre-registration is saved against it.</p>}
               </div>
             </div>
           )}
@@ -394,7 +406,7 @@ export default function PreRegisterClient() {
 
           <p className="pr-promise">
             <ShieldCheck size={26} aria-hidden />
-            <span><b>We take up a subject once it reaches {TARGET} pre-registrations. If yours doesn&rsquo;t, you get its {inr(DEPOSIT)} back.</b> The {inr(DEPOSIT)} comes off the price, so you never pay it twice. <Link href="/terms#6-refunds-and-cancellations">Refund terms</Link></span>
+            <span><b>We take up a subject once it reaches {TARGET} pre-registrations. If yours doesn&rsquo;t, you get its {inr(DEPOSIT)} back.</b> The {inr(DEPOSIT)} comes off the price, so you never pay it twice. The rest is payable only if the subject goes ahead. Content is ready by {SEASON.delivery}, and we&rsquo;ll notify you. <Link href="/terms#6-refunds-and-cancellations">Refund terms</Link></span>
           </p>
 
           {/* Someone who has already paid sees their subjects and Share, not an idle pay bar. */}
@@ -409,11 +421,11 @@ export default function PreRegisterClient() {
                   ? <><b>{inr(DEPOSIT)} a subject</b><small>Add one to continue</small></>
                   : <><b>{plural(selections.length)} · {inr(total)} now</b><small>{inr(later)} later, only if {selections.length === 1 ? "it goes" : "they go"} ahead</small></>}
               </div>
-              <button type="button" className="pr-pay" disabled={!unlocked || wrongEmail || selections.length === 0 || !!busy || !!unconfirmed} onClick={go}>{busy || (!unlocked || selections.length === 0 ? "Pre-register" : `Pay ${inr(total)}`)}</button>
+              <button type="button" className="pr-pay" disabled={!unlocked || wrongEmail || wrongDomain || selections.length === 0 || !!busy || !!unconfirmed} onClick={go}>{busy || (!unlocked || selections.length === 0 ? "Pre-register" : `Pay ${inr(total)}`)}</button>
             </div>
             {selections.length > 0 && <small className="pr-who">{inr(DEPOSIT)} back for any subject that doesn&rsquo;t reach {TARGET} pre-registrations.</small>}
             {!user
-              ? selections.length > 0 && <small className="pr-who">Next: sign in with your GITAM Google account.</small>
+              ? selections.length > 0 && <small className="pr-who">Next: sign in with your @{domain} Google account.</small>
               : <small className="pr-who">{user.email} · <button type="button" className="pr-link" onClick={() => void signOut(auth)}>Sign out</button></small>}
           </div>
           )}
@@ -433,7 +445,7 @@ function Heading() {
 }
 
 /** Topper or Last-min Hustler for one subject, with everything each one includes. */
-function PackChoice({ id, value, video, open, onChange }: { id: string; value: Pack; video?: string; open: boolean; onChange: (p: Pack) => void }) {
+function PackChoice({ id, value, maths, open, onChange }: { id: string; value: Pack; maths?: boolean; open: boolean; onChange: (p: Pack) => void }) {
   const [shown, setShown] = useState(open);
   return (
     <div className="pr-packs">
@@ -444,7 +456,7 @@ function PackChoice({ id, value, video, open, onChange }: { id: string; value: P
             <span className="pr-ptop"><b>{PACKS[p].name}</b><b>{inr(PRICE[p])}</b></span>
             <small>{p === "topper" ? PACKS[p].tag : "Opens 48 hours before the exam"}</small>
             <span className="pr-now">{inr(DEPOSIT)} now, {inr(PRICE[p] - DEPOSIT)} later</span>
-            {shown && <PackFeatures pack={p} video={video} />}
+            {shown && <PackFeatures pack={p} maths={maths} />}
           </label>
         ))}
       </div>

@@ -26,6 +26,7 @@ export function Footer() {
      <div className="wrap foot">
       <div className="fbrand"><b>PAARTHA<span>.</span></b><small>© {new Date().getFullYear()} Paartha, by the ananta</small></div>
       <div className="flinks">
+        <Link href="/sarathi">Team</Link>
         <Link href="/support">Support</Link>
         <Link href="/terms">Terms &amp; Conditions</Link>
         <Link href="/privacy">Privacy Policy</Link>

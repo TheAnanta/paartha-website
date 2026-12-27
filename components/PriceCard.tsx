@@ -10,7 +10,7 @@ export default function PriceCard() {
     <div className="pc">
       <div className="pc-head">
         <div>
-          <h2>Pre-register for ₹{DEPOSIT} a subject</h2>
+          <h2>Your pace. Your race</h2>
           <p>Tell us what you need for {SEASON.sessional} on {SEASON.exam}. Subjects that reach {TARGET} pre-registrations go ahead. If yours doesn&apos;t, you get your ₹{DEPOSIT} back.</p>
           <LiveCount />
         </div>
@@ -31,7 +31,7 @@ export default function PriceCard() {
         ))}
       </div>
 
-      <p className="pc-note">Pre-registration closes on {SEASON.closes}. The ₹{DEPOSIT} comes off the price of your package.</p>
+      <p className="pc-note">Pre-registration closes on {SEASON.closes}. The ₹{DEPOSIT} comes off the price of your package. The rest is payable only if your subject goes ahead. Content is ready by {SEASON.delivery}, and we&apos;ll notify you.</p>
     </div>
   );
 }
