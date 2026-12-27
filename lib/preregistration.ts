@@ -13,6 +13,8 @@ export interface PreregInfo {
   max_subjects: number;
   prices: Record<Pack, number>;
   semesters: number[];
+  /** Joining year, as in the first four digits of a roll number, to semester. */
+  semester_by_year: Record<string, number>;
   subjects: Subject[];
   /** Paid pre-registrations: students altogether, and per subject code. */
   counts: { students: number; subjects: Record<string, number> };
@@ -30,6 +32,9 @@ export const verifyOrder = (token: string, id: string, proof: { razorpay_payment
 // The same rules as the API, so a mistake shows up while typing.
 export const normaliseCode = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, "");
 export const isCode = (code: string) => /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{5,12}$/.test(code);
+
+/** GITAM roll numbers are ten digits starting with the joining year. */
+export const isRoll = (roll: string) => /^20\d{8}$/.test(roll);
 
 const EVERY = 15_000;
 

@@ -3286,6 +3286,13 @@ button.pc-cta[disabled] {
 .pr-h { margin: 32px 0 4px; font-size: 24px; letter-spacing: -.02em; line-height: 1.2; }
 .pr-sub { margin: 0 0 8px; color: #14204ab3; }
 .pr-link { border: 0; background: none; padding: 0; text-decoration: underline; font-weight: 600; }
+.pr-roll { margin: 20px 0 0; }
+.pr-roll label { display: block; font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
+.pr-roll input { width: 100%; max-width: 340px; margin: 10px 0 6px; padding: 13px 16px; border: 1.5px solid #14204a66; border-radius: 14px; background: #fff; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.pr-roll input::placeholder { font-weight: 400; color: #14204a99; }
+.pr-lock { min-width: 0; margin: 0; padding: 0; border: 0; }
+.pr-lock:disabled { opacity: .45; }
+.pr-lock:disabled * { cursor: not-allowed; }
 .pr-sem { border: 0; padding: 0; margin: 20px 0 0; }
 .pr-sem legend { padding: 0; margin-bottom: 10px; font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
 .pr-sem div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }

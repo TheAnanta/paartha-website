@@ -10,7 +10,7 @@ import { DEPOSIT, type Pack, PRICE, SEASON, TARGET, VIDEO } from "@/content/pric
 import { ApiError } from "@/lib/api";
 import { auth } from "@/lib/firebase";
 import { isGitamEmail, signInWithGitam } from "@/lib/gitam";
-import { createOrder, getMine, isCode, type Mine, normaliseCode, type Subject, usePreregistration, verifyOrder } from "@/lib/preregistration";
+import { createOrder, getMine, isCode, isRoll, type Mine, normaliseCode, type Subject, usePreregistration, verifyOrder } from "@/lib/preregistration";
 import { openCheckout } from "@/lib/razorpay";
 import { signUp, startSession } from "@/lib/student";
 
@@ -32,6 +32,7 @@ export default function PreRegisterClient() {
   const { info, failed, refresh } = usePreregistration();
   const [user, setUser] = useState<User | null>(null);
   const [mine, setMine] = useState<Mine | null>(null);
+  const [roll, setRoll] = useState("");
   const [semester, setSemester] = useState<number | null>(null);
   const [choosing, setChoosing] = useState(false); // "Change" was pressed on a semester we worked out
   const [picked, setPicked] = useState<Record<string, Pack>>({});
@@ -44,14 +45,16 @@ export default function PreRegisterClient() {
   const [unconfirmed, setUnconfirmed] = useState<Unconfirmed | null>(null);
   const nextId = useRef(1);
   const top = useRef<HTMLDivElement>(null);
+  const rollRef = useRef<HTMLInputElement>(null);
   const semesterRef = useRef<HTMLFieldSetElement>(null);
 
   // What was chosen survives a refresh, a blocked pop-up or a closed payment window.
   const restored = useRef(false);
   useEffect(() => {
     try {
-      const s = JSON.parse(sessionStorage.getItem(SAVED) ?? "null") as { semester: number | null; picked: Record<string, Pack>; rows: Row[] } | null;
+      const s = JSON.parse(sessionStorage.getItem(SAVED) ?? "null") as { roll?: string; semester: number | null; picked: Record<string, Pack>; rows: Row[] } | null;
       if (s) {
+        setRoll(s.roll ?? "");
         setSemester(s.semester);
         setPicked(s.picked);
         setRows(s.rows);
@@ -62,8 +65,8 @@ export default function PreRegisterClient() {
   }, []);
   useEffect(() => {
     if (!restored.current) return;
-    try { sessionStorage.setItem(SAVED, JSON.stringify({ semester, picked, rows })); } catch { /* storage unavailable */ }
-  }, [semester, picked, rows]);
+    try { sessionStorage.setItem(SAVED, JSON.stringify({ roll, semester, picked, rows })); } catch { /* storage unavailable */ }
+  }, [roll, semester, picked, rows]);
 
   const takeMine = useCallback((m: Mine) => {
     setMine(m);
@@ -110,6 +113,17 @@ export default function PreRegisterClient() {
   useEffect(() => {
     if (lastDone && !full) setRows((rs) => [...rs, { id: nextId.current++, name: "", code: "", pack: "topper" }]);
   }, [lastDone, full]);
+
+  // The roll number says which semester they are in; if its year is one we don't know, they are asked instead.
+  const unlocked = !!mine || isRoll(roll);
+  function changeRoll(typed: string) {
+    const r = typed.replace(/\D/g, "").slice(0, 10);
+    setRoll(r);
+    setSemester(isRoll(r) ? info?.semester_by_year[r.slice(0, 4)] ?? null : null);
+    setChoosing(false);
+    setFind("");
+    setError("");
+  }
 
   const setRow = (id: number, change: Partial<Row>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...change } : r)));
   const removeRow = (id: number) => setRows((rs) => rs.filter((r) => r.id !== id));
@@ -171,6 +185,7 @@ export default function PreRegisterClient() {
   }
 
   const go = () => {
+    if (!unlocked) { rollRef.current?.focus(); return; }
     if (semester === null) {
       setError("Choose your semester first.");
       semesterRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -222,7 +237,7 @@ export default function PreRegisterClient() {
   }
 
   if (step === "register" && user) {
-    return <div ref={top}><RegisterForm user={user} total={total} count={selections.length} busy={busy} error={error} onSubmit={register} onBack={() => { setStep("pick"); setError(""); }} /></div>;
+    return <div ref={top}><RegisterForm user={user} roll={roll} total={total} count={selections.length} busy={busy} error={error} onSubmit={register} onBack={() => { setStep("pick"); setError(""); }} /></div>;
   }
 
   const students = info.counts.students;
@@ -242,7 +257,7 @@ export default function PreRegisterClient() {
       </li>
     );
   };
-  const needChips = semester === null || choosing || mine?.semester == null;
+  const needChips = semester === null || choosing;
 
   return (
     <div ref={top}>
@@ -270,7 +285,17 @@ export default function PreRegisterClient() {
         <>
           {mine && mine.subjects.length > 0 && <h2 className="pr-h">Add more subjects</h2>}
 
-          {needChips ? (
+          {!mine && (
+            <div className="pr-roll">
+              <label htmlFor="pr-roll">What&rsquo;s your roll number?</label>
+              <input id="pr-roll" ref={rollRef} value={roll} inputMode="numeric" autoComplete="off" placeholder="e.g. 2025000000" aria-describedby="pr-rollnote" onChange={(e) => changeRoll(e.target.value)} />
+              <p id="pr-rollnote" className={roll.length === 10 && !unlocked ? "pr-hint" : "pr-sub"}>
+                {roll.length === 10 && !unlocked ? "Please check it: roll numbers start with the year you joined." : "All 10 digits. It tells us your semester and shows your subjects."}
+              </p>
+            </div>
+          )}
+
+          {!unlocked ? null : needChips ? (
             <fieldset className="pr-sem" ref={semesterRef}>
               <legend>Which semester are you in?</legend>
               <div>
@@ -280,9 +305,10 @@ export default function PreRegisterClient() {
               </div>
             </fieldset>
           ) : (
-            <p className="pr-semline">Semester {semester} <button type="button" className="pr-link" onClick={() => setChoosing(true)}>Change</button></p>
+            <p className="pr-semline" role="status">Semester {semester} <button type="button" className="pr-link" onClick={() => setChoosing(true)}>Change</button></p>
           )}
 
+          <fieldset className="pr-lock" disabled={!unlocked}>
           {semester !== null && offered.length > 0 && (
             <section aria-labelledby="pr-pick">
               <h2 className="pr-h" id="pr-pick">Pick your subjects</h2>
@@ -325,6 +351,8 @@ export default function PreRegisterClient() {
             {full && <p className="pr-sub">That&rsquo;s the most you can pre-register for: {plural(info.max_subjects)}.</p>}
           </section>
 
+          </fieldset>
+
           <p className="pr-promise">
             <ShieldCheck size={26} aria-hidden />
             <span><b>We take up a subject once it reaches {TARGET} pre-registrations. If yours doesn&rsquo;t, you get its {inr(DEPOSIT)} back.</b> The {inr(DEPOSIT)} comes off the price, so you never pay it twice. <Link href="/terms#6-refunds-and-cancellations">Refund terms</Link></span>
@@ -336,11 +364,13 @@ export default function PreRegisterClient() {
             {error && <p className="acct-msg bad" role="alert">{error}</p>}
             <div className="pr-barrow">
               <div aria-live="polite">
-                {selections.length === 0
+                {!unlocked
+                  ? <><b>{inr(DEPOSIT)} a subject</b><small>Enter your roll number to start</small></>
+                  : selections.length === 0
                   ? <><b>{inr(DEPOSIT)} a subject</b><small>Add one to continue</small></>
                   : <><b>{plural(selections.length)} · {inr(total)} now</b><small>{inr(later)} later, only if {selections.length === 1 ? "it goes" : "they go"} ahead</small></>}
               </div>
-              <button type="button" className="pr-pay" disabled={selections.length === 0 || !!busy || !!unconfirmed} onClick={go}>{busy || (selections.length === 0 ? "Pre-register" : `Pay ${inr(total)}`)}</button>
+              <button type="button" className="pr-pay" disabled={!unlocked || selections.length === 0 || !!busy || !!unconfirmed} onClick={go}>{busy || (!unlocked || selections.length === 0 ? "Pre-register" : `Pay ${inr(total)}`)}</button>
             </div>
             {selections.length > 0 && <small className="pr-who">{inr(DEPOSIT)} back for any subject that doesn&rsquo;t reach {TARGET} pre-registrations.</small>}
             {!user
@@ -409,16 +439,16 @@ function MySubjects({ mine, count, fresh }: { mine: Mine; count: (code: string) 
 }
 
 /** First time on Paartha: two details, then straight on to the payment. */
-function RegisterForm({ user, total, count, busy, error, onSubmit, onBack }: { user: User; total: number; count: number; busy: string; error: string; onSubmit: (name: string, roll: string) => void; onBack: () => void }) {
+function RegisterForm({ user, roll: typed, total, count, busy, error, onSubmit, onBack }: { user: User; roll: string; total: number; count: number; busy: string; error: string; onSubmit: (name: string, roll: string) => void; onBack: () => void }) {
   const [name, setName] = useState(user.displayName ?? "");
-  const [roll, setRoll] = useState("");
+  const [roll, setRoll] = useState(typed);
   const ok = name.trim().length > 0 && roll.trim().length >= 3;
   return (
     <form className="pr-reg" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) onSubmit(name.trim(), roll.trim()); }}>
       <h1>One last thing</h1>
       <p className="muted">You&rsquo;re new here, so we&rsquo;ll set up your Paartha account for {user.email}. Your {plural(count)} {count === 1 ? "is" : "are"} saved.</p>
       <label className="fld">Your name<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={100} required /></label>
-      <label className="fld">Roll number<input value={roll} onChange={(e) => setRoll(e.target.value.toUpperCase())} autoFocus autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={30} required /></label>
+      <label className="fld">Roll number<input value={roll} onChange={(e) => setRoll(e.target.value.toUpperCase())} autoFocus={!typed} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={30} required /></label>
       {error && <p className="acct-msg bad" role="alert">{error}</p>}
       <button className="pr-pay" type="submit" disabled={!ok || !!busy}>{busy || `Continue to pay ${inr(total)}`}</button>
       <button className="pr-link" type="button" onClick={onBack}>Back to my subjects</button>
