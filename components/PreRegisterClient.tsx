@@ -223,6 +223,12 @@ export default function PreRegisterClient() {
         u = await signInWithGitam(linked ?? undefined); // nothing may be awaited before this, or the pop-up is blocked
         if (!u) return;
         setUser(u);
+        // They may have picked another account than the one pre-filled. Block it before anything is created or paid.
+        const expected = isRoll(roll) ? linked ?? (await linkedEmail(roll).catch(() => null)) : null;
+        if (expected && expected !== u.email?.toLowerCase()) {
+          await signOut(auth);
+          throw new Error(`${roll} is linked to a different email than ${u.email}. Check the roll number, or sign in with the linked account.`);
+        }
       }
       if (!mine) {
         setBusy("Checking your account…");
