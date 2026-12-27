@@ -301,6 +301,7 @@ export default function PreRegisterClient() {
     );
   };
   const needChips = semester === null || choosing;
+  const groups = [...new Set(offered.map((s) => s.group))];
 
   return (
     <div ref={top}>
@@ -366,7 +367,7 @@ export default function PreRegisterClient() {
               {offered.length > LONG && <input className="pr-find" type="search" value={find} placeholder="Search by name or code" aria-label="Search subjects" onChange={(e) => setFind(e.target.value)} />}
               {query ? (
                 found.length > 0 ? <ul className="pr-list">{found.map(card)}</ul> : <p className="pr-sub" role="status">No match. Type your subject in below and we&rsquo;ll count it.</p>
-              ) : [...new Set(offered.map((s) => s.group))].map((group) => {
+              ) : groups.length === 1 ? <ul className="pr-list">{offered.map(card)}</ul> : groups.map((group) => {
                 const items = offered.filter((s) => s.group === group), chosen = items.filter((s) => picked[s.code]).length;
                 return (
                   <details key={`${semester}-${group}`} className="pr-group" open={items.length <= LONG}>
