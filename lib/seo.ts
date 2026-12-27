@@ -13,4 +13,4 @@ export const KEYWORDS = [
 ];
 
 export const DESCRIPTION =
-  "Paartha (also searched as Partha) is the exam prep app for GITAM engineering students: notes, important questions by marks, cheatsheets, flashcards, quizzes, mind maps and a study plan built around your exam dates. Sessional 1 pre-registration is open until 10 January 2027. On Android, iOS, macOS and Windows.";
+  "Paartha (also searched as Partha) is the exam prep app for GITAM engineering students: notes, important questions by marks, cheatsheets, flashcards, quizzes, mind maps and a study plan built around your exam dates. Sessional 1 pre-registration is open until 6 January 2027. On Android, iOS, macOS and Windows.";

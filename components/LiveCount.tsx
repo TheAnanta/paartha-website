@@ -12,7 +12,8 @@ export default function LiveCount({ className = "livecount" }: { className?: str
 
 /** How close one subject is to going ahead. */
 export function SubjectProgress({ n, target }: { n: number; target: number }) {
-  const text = n >= target ? `Going ahead · ${n.toLocaleString("en-IN")}` : n === 0 ? "Be the first" : `${n} of ${target}`;
+  if (n === 0) return null; // "0 of 100" on every subject only says that nobody wants it
+  const text = n >= target ? `Going ahead · ${n.toLocaleString("en-IN")}` : `${n} of ${target}`;
   return (
     <span className={`pr-prog${n >= target ? " full" : ""}`}>
       <span className="pr-track" aria-hidden><span style={{ width: `${Math.min(100, (n / target) * 100)}%` }} /></span>

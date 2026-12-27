@@ -8,15 +8,19 @@ export const GITAM_ONLY = "Use your @student.gitam.edu or @gitam.in account.";
 /** Only these two exact domains. The API checks the same thing again. */
 export const isGitamEmail = (email: string | null | undefined) => /^[^@\s]+@(student\.gitam\.edu|gitam\.in)$/i.test(email ?? "");
 
+/** Pre-registration: students who joined in 2023 are on @gitam.in, everyone else on @student.gitam.edu. */
+export const domainFor = (roll: string) => (roll.startsWith("2023") ? "gitam.in" : "student.gitam.edu");
+export const onDomain = (email: string | null | undefined, domain: string) => !!email?.toLowerCase().endsWith(`@${domain}`);
+
 /**
  * Google sign-in for GITAM accounts. Call it straight from a click, before awaiting anything, or the browser blocks the pop-up.
- * `hint` is the email to pre-fill, when the roll number told us it.
+ * `hint` is the email to pre-fill, when the roll number told us it. `domain` narrows the chooser to one GITAM domain.
  * Returns null when the visitor closed the window; throws an Error whose message can be shown as it is.
  */
-export async function signInWithGitam(hint?: string): Promise<User | null> {
+export async function signInWithGitam(hint?: string, domain?: string): Promise<User | null> {
   const google = new GoogleAuthProvider();
   // Without a hint, show the chooser: most students are also signed in to a personal account.
-  google.setCustomParameters(hint ? { login_hint: hint } : { prompt: "select_account" });
+  google.setCustomParameters({ ...(hint ? { login_hint: hint } : { prompt: "select_account" }), ...(domain ? { hd: domain } : {}) });
   let user: User;
   try {
     user = (await signInWithPopup(auth, google)).user;

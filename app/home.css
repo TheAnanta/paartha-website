@@ -15,25 +15,17 @@
   letter-spacing: -0.035em;
 }
 
-.topbar {
-  background: var(--yellow, #ffc933);
-  text-align: center;
-  font-weight: 700;
-  color: #14204a;
-}
-
-.topbar a {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: center;
-  padding: 11px 16px;
-  text-decoration: none;
-  font-size: 15px;
-}
-
-.topbar a:hover {
-  text-decoration: underline;
+/* Announcement bar: scrolls sideways and stays at the bottom of the screen. It is the last thing on the page, so it covers nothing. */
+.botbar { display: block; position: sticky; bottom: 0; z-index: 30; overflow: hidden; background: #ffc933; color: #14204a; border-top: 3px solid #14204a; padding: 11px 0 calc(11px + env(safe-area-inset-bottom)); font-weight: 700; font-size: 15px; text-decoration: none; }
+.botbar:focus-visible { outline: 3px solid #14204a; outline-offset: -8px; }
+.botbar-track { display: flex; width: max-content; animation: botbar 40s linear infinite; }
+.botbar-half { display: flex; }
+.botbar-item { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; padding-right: 40px; }
+.botbar:hover .botbar-track, .botbar:focus-visible .botbar-track, .botbar:active .botbar-track { animation-play-state: paused; }
+@keyframes botbar { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .botbar-track { width: auto; justify-content: center; animation: none; }
+  .botbar-half + .botbar-half, .botbar-item + .botbar-item { display: none; }
 }
 
 /* Buttons */
@@ -258,74 +250,6 @@
   }
 }
 
-.duo {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 18px;
-  padding-bottom: 36px;
-}
-
-.duocard {
-  border-radius: 28px;
-  padding: 28px 30px 24px;
-}
-
-.duocard h2 {
-  margin: 0 0 6px;
-  font-size: 26px;
-  line-height: 1.15;
-  letter-spacing: -.03em;
-}
-
-.duocard p {
-  margin: 0 0 18px;
-  opacity: .85;
-  font-size: 16px;
-}
-
-.dyellow {
-  background: #ffc933;
-  color: #14204a;
-}
-
-.dred {
-  background: #bf3135;
-  color: #fff;
-}
-
-/* Ticker */
-.ticker {
-  background: #ffc933;
-  color: #14204a;
-  overflow: hidden;
-  margin: 36px 0 0;
-  padding: 14px 0;
-  transform: rotate(-1.2deg);
-  box-shadow: 0 4px 0 #14204a;
-}
-
-.ticker .track {
-  display: flex;
-  width: max-content;
-  gap: 28px;
-  animation: tick 40s linear infinite;
-  font-weight: 800;
-  font-size: 22px;
-  letter-spacing: -.02em;
-}
-
-.ticker i {
-  font-style: normal;
-  margin-left: 28px;
-  color: #942c26;
-}
-
-@keyframes tick {
-  to {
-    transform: translateX(-25%);
-  }
-}
-
 /* Sections */
 .sec {
   padding-top: 76px;
@@ -355,180 +279,10 @@
   color: #ffffffbf;
 }
 
-.needs {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
-  margin-top: 28px;
-}
-
-.need {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border-radius: 22px;
-  padding: 26px 24px;
-  min-height: 116px;
-  text-decoration: none;
-  font-weight: 800;
-  font-size: 22px;
-  line-height: 1.15;
-  letter-spacing: -.02em;
-  transition: transform .15s;
-}
-
-.need:hover {
-  transform: translateY(-4px) rotate(-.6deg);
-}
-
-.need svg:not(.go) {
-  flex: none;
-}
-
-.need .go {
-  position: absolute;
-  right: 16px;
-  bottom: 14px;
-  opacity: .6;
-}
-
-.n-navy {
-  background: #1b2f66;
-  color: #fff;
-}
-
-.n-navy svg {
-  color: #ffc933;
-}
-
-.n-red {
-  background: #bf3135;
-  color: #fff;
-}
-
-.n-red svg {
-  color: #ffe08a;
-}
-
-.n-yellow {
-  background: #ffc933;
-  color: #14204a;
-}
-
-.n-yellow svg {
-  color: #942c26;
-}
-
-.statband {
-  margin-top: 76px;
-  background: #bf3135;
-  color: #fff;
-  padding: 44px 0;
-  transform: skewY(-1.4deg);
-}
-
-.statband .wrap {
-  transform: skewY(1.4deg);
-}
-
-.statband dl {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  margin: 0;
-  gap: 12px;
-}
-
-.statband dt {
-  font-size: clamp(44px, 6.4vw, 84px);
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -.05em;
-  color: #ffc933;
-}
-
-.statband dd {
-  margin: 6px 0 0;
-  font-weight: 600;
-  max-width: 200px;
-  opacity: .95;
-}
-
-.why {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 18px;
-  margin-top: 30px;
-}
-
-.wcard {
-  border-radius: 30px;
-  padding: 30px 14px 0 30px;
-  display: grid;
-  grid-template-columns: 1fr 160px;
-  gap: 8px;
-  align-items: end;
-  overflow: hidden;
-  min-height: 270px;
-}
-
-.wcard h3 {
-  margin: 0 0 10px;
-  font-size: 26px;
-  line-height: 1.1;
-}
-
-.wcard p {
-  margin: 0 0 30px;
-  font-size: 16.5px;
-  line-height: 1.5;
-}
-
-.wcard img {
-  width: 160px;
-  height: auto;
-  display: block;
-  max-height: 240px;
-  object-fit: cover;
-  object-position: top;
-}
-
-.w0 {
-  background: #1b2f66;
-  color: #fff;
-}
-
-.w0 p {
-  color: #ffffffcc;
-}
-
-.w1 {
-  background: #ffc933;
-  color: #14204a;
-}
-
-.w1 p {
-  color: #14204ad9;
-}
-
-.w2 {
-  background: #942c26;
-  color: #fff;
-}
-
-.w2 p {
-  color: #ffffffe0;
-}
-
-.w3 {
-  background: #fff1d1;
-  color: #14204a;
-}
-
-.w3 p {
-  color: #14204ad9;
-}
+/* The green price card runs the width of the screen like the yellow and navy bands; its contents stay in the page column. */
+.pcwide { margin: 0 12px; }
+.pcwide .pc { padding-inline: max(36px, calc((100% - 1112px) / 2)); }
+@media (max-width: 520px) { .pcwide .pc { padding-inline: 16px; } }
 
 .yband {
   margin-top: 76px;
@@ -545,36 +299,6 @@
   border-radius: 28px;
 }
 
-.inside {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
-  margin-top: 30px;
-}
-
-.icard2 {
-  border: 3px solid #14204a;
-  border-radius: 24px;
-  padding: 24px;
-  background: #fff;
-  box-shadow: 6px 6px 0 #14204a;
-  transition: transform .15s, box-shadow .15s;
-}
-
-.icard2:hover {
-  transform: translate(-2px, -2px);
-  box-shadow: 9px 9px 0 #14204a;
-}
-
-.icard2 .ic {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 16px;
-  margin-bottom: 14px;
-}
-
 .i0 .ic {
   background: #ffc933;
   color: #14204a;
@@ -588,17 +312,6 @@
 .i2 .ic {
   background: #1b2f66;
   color: #ffc933;
-}
-
-.icard2 h3 {
-  margin: 0 0 6px;
-  font-size: 21px;
-  color: #14204a;
-}
-
-.icard2 p {
-  margin: 0;
-  color: #14204ab3;
 }
 
 /* Testimonials */
@@ -754,18 +467,6 @@
 }
 
 /* Two column + FAQ */
-.hv .twocol {
-  display: grid;
-  grid-template-columns: 1fr 190px;
-  gap: 28px;
-  align-items: center;
-}
-
-.hv .twocol .side {
-  width: 190px;
-  height: auto;
-}
-
 .faqlist {
   margin-top: 26px;
   display: grid;
@@ -981,39 +682,6 @@
     padding: 8px 12px;
   }
 
-  .duo,
-  .why,
-  .inside,
-  .needs {
-    grid-template-columns: 1fr;
-  }
-
-  .needs {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .statband dl {
-    grid-template-columns: 1fr 1fr;
-    row-gap: 22px;
-  }
-
-  .hv .twocol {
-    grid-template-columns: 1fr;
-  }
-
-  .hv .twocol .side {
-    width: 150px;
-    justify-self: end;
-  }
-
-  .wcard {
-    grid-template-columns: 1fr 120px;
-  }
-
-  .wcard img {
-    width: 120px;
-  }
-
   .yband,
   .nband {
     border-radius: 32px;
@@ -1023,17 +691,6 @@
 }
 
 @media (max-width: 520px) {
-  .need {
-    font-size: 17px;
-    padding: 18px 16px;
-    min-height: 96px;
-  }
-
-  .need svg:not(.go) {
-    width: 26px;
-    height: 26px;
-  }
-
   .big {
     padding: 15px 26px;
     font-size: 17px;
@@ -1041,10 +698,6 @@
 
   .herox {
     border-radius: 0 0 32px 32px;
-  }
-
-  .ticker .track {
-    font-size: 18px;
   }
 }
 
@@ -1119,29 +772,36 @@
 .educard { text-decoration: none; transition: transform .15s ease, box-shadow .15s ease; }
 .educard:hover, .educard:focus-visible { transform: translate(-2px, -2px); box-shadow: 7px 7px 0 #14204a; }
 .seeall { display: inline-block; margin-top: 22px; font-weight: 800; color: #14204a; text-decoration: underline; text-underline-offset: 4px; }
-.notifyband { background: #fff7d6; border-top: 3px solid #14204a; border-bottom: 3px solid #14204a; margin-top: 76px; padding: 48px 0; }
-.notifyband .wrap { display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
-.notifyband h2 { margin: 0 0 8px; font-size: clamp(24px, 3.4vw, 36px); color: #14204a; line-height: 1.1; }
-.notifyband p { margin: 0; color: #14204ab3; font-size: 17px; max-width: 560px; }
-.notifyband .big { background: #14204a; color: #fff; border: 3px solid #14204a; }
 @media (max-width: 700px) { .pgrid { grid-template-columns: repeat(2, 1fr); gap: 14px; } .pgrid .educard { padding: 16px 10px 14px; } }
-.notifyimg { width: 260px; max-width: 100%; height: auto; border-radius: 22px; border: 3px solid #14204a; box-shadow: 5px 5px 0 #14204a; flex: none; }
-.notifytext { flex: 1 1 320px; }
-@media (max-width: 700px) { .notifyimg { width: 100%; } }
-/* Notify card: Kavya's wide picture is the background, text and button sit on the dark right side */
-.notifycard { background-image: url(/home/kavya_wide.webp); border: 3px solid #14204a; border-radius: 28px; box-shadow: 6px 6px 0 #14204a; background-size: cover; background-position: left center; min-height: 320px; display: flex; align-items: center; justify-content: flex-end; padding: 36px 44px; overflow: hidden; }
-.notifycard .notifytext { flex: none; width: min(52%, 560px); color: #fff; }
-.notifycard h2 { margin: 0 0 10px; font-size: clamp(26px, 3.4vw, 40px); line-height: 1.08; color: #fff; text-shadow: 0 2px 0 rgba(0, 0, 0, .35); }
-.notifycard p { margin: 0 0 20px; color: #ffffffe0; font-size: 17px; text-shadow: 0 1px 0 rgba(0, 0, 0, .35); }
-.notifycard .big { display: inline-block; }
-@media (max-width: 800px) {
-  .notifycard { background-image: url(/home/kavya_tall.webp); min-height: 560px; align-items: flex-start; justify-content: flex-start; padding: 30px 22px 24px; background-position: center bottom; background-size: cover; background-color: #3c2c3f; }
-  .notifycard .notifytext { width: 100%; }
-}
-.installnote { margin: 12px 0 0 !important; font-size: 14px !important; }
-.installsteps { margin: 10px 0 0; padding-left: 20px; color: #fff; font-size: 15px; line-height: 1.45; text-shadow: 0 1px 0 rgba(0, 0, 0, .35); }
-.installsteps li { margin-bottom: 6px; }
-.installsteps { background: rgba(20, 32, 74, .86); border-radius: 16px; padding: 14px 16px 10px 34px; }
-.installnote { background: rgba(20, 32, 74, .6); border-radius: 12px; padding: 8px 12px; display: inline-block; }
 /* Team (Sarathi) role chips: cream on red */
 .edubadge.team { background: #942c26; color: #f5f0e6; }
+
+/* What is inside every unit, as a short list */
+.inlist { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 32px; margin: 24px 0 0; padding: 0; list-style: none; }
+.inlist li { display: flex; gap: 14px; align-items: flex-start; }
+.inlist svg { flex: none; margin-top: 2px; color: #14204a; }
+.inlist b { display: block; color: #14204a; }
+.inlist span { color: var(--muted); font-size: 15px; line-height: 1.45; }
+
+/* Paartha beside what students already use. On a phone the table scrolls sideways; the labels and Paartha stay first. */
+.cmpwrap { margin-top: 22px; overflow-x: auto; border: 3px solid #14204a; border-radius: 24px; box-shadow: 5px 5px 0 #14204a; background: #fff; }
+.cmptable { width: 100%; min-width: 860px; border-collapse: separate; border-spacing: 0; font-size: 15px; color: #14204a; }
+.cmptable th, .cmptable td { padding: 14px 10px; border-bottom: 1px solid #14204a22; text-align: center; vertical-align: middle; line-height: 1.35; }
+.cmptable tbody tr:last-child > * { border-bottom: 0; }
+.cmptable tr > :first-child { position: sticky; left: 0; z-index: 1; width: 30%; min-width: 130px; padding-left: 18px; text-align: left; background: #fff; border-right: 1px solid #14204a22; }
+.cmptable thead th { font-size: 15px; font-weight: 800; }
+.cmptable tr > :nth-child(2) { background: #14204a; color: #fff; font-weight: 800; }
+.cmptable tr > :nth-child(2) svg { color: #ffc933; }
+.cmptable thead th:nth-child(2) { color: #ffc933; font-size: 18px; }
+.cmptable .no { opacity: .35; }
+.cmpnote { margin: 16px 0 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.cmpswipe { display: none; font-weight: 800; color: #14204a; }
+@media (max-width: 700px) { .inlist { grid-template-columns: 1fr; } }
+@media (max-width: 960px) {
+  .cmpswipe { display: inline; }
+  .cmptable { table-layout: fixed; width: 688px; min-width: 688px; font-size: 13px; }
+  .cmptable th, .cmptable td { padding: 12px 4px; }
+  .cmptable thead th, .cmptable thead th:nth-child(2) { font-size: 13px; }
+  .cmptable tr > :first-child { width: 112px; min-width: 112px; padding-left: 12px; }
+  .cmptable tr > :nth-child(2) { position: sticky; left: 112px; z-index: 1; }
+}
