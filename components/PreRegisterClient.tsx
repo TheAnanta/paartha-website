@@ -14,6 +14,7 @@ import { domainFor, isGitamEmail, onDomain, signInWithGitam } from "@/lib/gitam"
 import { createOrder, getMine, isCode, isRoll, linkedEmail, lookUpRoll, type Mine, normaliseCode, type Subject, usePreregistration, verifyOrder } from "@/lib/preregistration";
 import { openCheckout } from "@/lib/razorpay";
 import { signUp, startSession } from "@/lib/student";
+import { track } from "@/lib/track";
 
 const SUPPORT = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "paartha@theananta.in";
 const SAVED = "paartha-prereg";
@@ -127,6 +128,12 @@ export default function PreRegisterClient() {
   const total = selections.length * DEPOSIT;
   const later = selections.reduce((s, x) => s + PRICE[x.package] - DEPOSIT, 0);
 
+  // Where people get to, so we can see where they stop.
+  const rollEntered = isRoll(roll), hasPicked = selections.length > 0;
+  useEffect(() => { track("view"); }, []);
+  useEffect(() => { if (rollEntered) track("roll"); }, [rollEntered]);
+  useEffect(() => { if (hasPicked) track("picked"); }, [hasPicked]);
+
   // Fetched once it is about to be needed, so it is ready when the button is tapped: a pop-up opened after waiting is blocked.
   const needLinked = !mine && !!who && (!!user || selections.length > 0);
   useEffect(() => {
@@ -169,6 +176,7 @@ export default function PreRegisterClient() {
   });
 
   function finished(m: Mine) {
+    track("paid");
     takeMine(m);
     setUnconfirmed(null);
     setPicked({});
@@ -183,7 +191,8 @@ export default function PreRegisterClient() {
     setBusy("Confirming your payment…");
     try {
       finished(await verifyOrder(await u.getIdToken(), un.orderId, un.proof));
-    } catch {
+    } catch (e) {
+      track("confirm_failed", messageOf(e, "unknown"));
       setUnconfirmed(un); // the money is with Razorpay: offer to check again, never to pay again
       setError("");
     }
@@ -202,15 +211,21 @@ export default function PreRegisterClient() {
       throw e;
     }
     if (!order.razorpay_key_id) return confirm(u, { orderId: order.order_id, proof: {} }); // a test server has no gateway
+    track("checkout_opened");
     const r = await openCheckout({ keyId: order.razorpay_key_id, orderId: order.order_id, amountRupees: order.amount, description: `${SEASON.sessional} pre-registration: ${plural(selections.length)}`, email: u.email ?? undefined, name: u.displayName ?? undefined });
-    if (r.status === "closed") return;
+    if (r.status === "closed") return track("checkout_closed");
+    if (r.status === "failed") track("payment_failed", r.message);
     if (r.status === "failed") throw new Error(`${r.message} You haven't been pre-registered; please try again.`);
     await confirm(u, { orderId: order.order_id, proof: { razorpay_payment_id: r.paymentId, razorpay_signature: r.signature } });
   }
 
   async function run(what: () => Promise<void>) {
     setError("");
-    try { await what(); } catch (e) { setError(messageOf(e, "Something went wrong. Please try again.")); } finally { setBusy(""); }
+    try { await what(); } catch (e) {
+      const message = messageOf(e, "Something went wrong. Please try again.");
+      track("error", e instanceof ApiError ? `${e.code}: ${message}` : message);
+      setError(message);
+    } finally { setBusy(""); }
   }
 
   const go = () => {
@@ -224,8 +239,10 @@ export default function PreRegisterClient() {
       let u = user;
       if (!u) {
         setBusy("Signing you in…");
+        track("signin_start");
         u = await signInWithGitam(domain && onDomain(linked, domain) ? linked! : undefined, domain); // nothing may be awaited before this, or the pop-up is blocked
-        if (!u) return;
+        if (!u) return track("signin_closed");
+        track("signed_in");
         if (domain && !onDomain(u.email, domain)) {
           await signOut(auth);
           throw new Error(`${roll} signs in with an @${domain} account, not ${u.email}.`);
@@ -241,7 +258,7 @@ export default function PreRegisterClient() {
       if (!mine) {
         setBusy("Checking your account…");
         const s = await startSession(await u.getIdToken(), u.photoURL);
-        if (s.outcome === "needs_sign_up") { setStep("register"); top.current?.scrollIntoView(); return; }
+        if (s.outcome === "needs_sign_up") { track("register"); setStep("register"); top.current?.scrollIntoView(); return; }
         const m = await getMine(await u.getIdToken());
         takeMine(m);
         if (selections.some((x) => m.subjects.some((p) => p.code === x.code))) throw new Error("You've already pre-registered for some of these. We've taken them off; check your list and continue.");
