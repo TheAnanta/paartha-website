@@ -14,7 +14,7 @@ import { domainFor, isGitamEmail, onDomain, signInWithGitam } from "@/lib/gitam"
 import { createGuestOrder, createOrder, getMine, isCode, isRoll, linkedEmail, lookUpRoll, type Mine, normaliseCode, type Subject, usePreregistration, verifyGuestOrder, verifyOrder } from "@/lib/preregistration";
 import { openCheckout } from "@/lib/razorpay";
 import { signUp, startSession } from "@/lib/student";
-import { track } from "@/lib/track";
+import { inApp, track } from "@/lib/track";
 
 const SUPPORT = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "paartha@theananta.in";
 const SAVED = "paartha-prereg";
@@ -52,6 +52,8 @@ export default function PreRegisterClient() {
   const [error, setError] = useState("");
   const [justPaid, setJustPaid] = useState(false);
   const [paid, setPaid] = useState<Paid | null>(null);
+  const [embedded, setEmbedded] = useState(false); // inside another app's browser
+  useEffect(() => setEmbedded(inApp()), []);
   const [unconfirmed, setUnconfirmed] = useState<Unconfirmed | null>(null);
   const nextId = useRef(1);
   const top = useRef<HTMLDivElement>(null);
@@ -206,13 +208,16 @@ export default function PreRegisterClient() {
     top.current?.scrollIntoView({ behavior: "smooth" });
   }
 
-  /** Puts a guest payment on the signed-in account, asking for the sign-up details first if they're new. */
-  async function attach(u: User) {
-    setBusy("Saving it to your account…");
+  /** Shows the signed-in account's subjects, asking for sign-up details first if they're new. `bought`: they have just paid as a guest. */
+  async function attach(u: User, bought: boolean) {
+    setBusy(bought ? "Saving it to your account…" : "Finding your subjects…");
     const s = await startSession(await u.getIdToken(), u.photoURL);
     if (s.outcome === "needs_sign_up") { track("register"); setStep("register"); top.current?.scrollIntoView(); return; }
-    finished(await getMine(await u.getIdToken())); // the server claims the payment here
-    keepPaid(null);
+    const m = await getMine(await u.getIdToken()); // the server claims any guest payment here
+    if (bought) { finished(m); keepPaid(null); return; }
+    takeMine(m);
+    setStep("pick");
+    if (m.subjects.length === 0) setError(`No pre-registration found for ${u.email}.`);
   }
 
   async function confirm(un: Unconfirmed) {
@@ -236,7 +241,7 @@ export default function PreRegisterClient() {
     keepPaid(un.guest);
     clearSelection();
     top.current?.scrollIntoView({ behavior: "smooth" });
-    if (user) await attach(user); // already signed in: nothing more to ask
+    if (user) await attach(user, true); // already signed in: nothing more to ask
   }
 
   /** Someone with an account pays as themselves; everyone else pays with the roll number and signs in afterwards. */
@@ -281,42 +286,46 @@ export default function PreRegisterClient() {
     void run(pay);
   };
 
-  /** After paying: sign in with the roll number's account, so the payment lands on it. */
+  /** Signs in: after paying, to put the payment on the roll number's account; or later, on any browser, to see it. */
   const signIn = () => void run(async () => {
-    if (!paid) return;
-    const need = domainFor(paid.roll);
+    const need = paid ? domainFor(paid.roll) : undefined;
     let u = user;
     if (!u) {
       setBusy("Signing you in…");
       track("signin_start");
-      u = await signInWithGitam(onDomain(linked, need) ? linked! : undefined, need); // nothing may be awaited before this, or the pop-up is blocked
+      u = await signInWithGitam(need && onDomain(linked, need) ? linked! : undefined, need); // nothing may be awaited before this, or the pop-up is blocked
       if (!u) return track("signin_closed");
       track("signed_in");
     }
-    if (!onDomain(u.email, need)) {
-      await signOut(auth);
-      throw new Error(`${paid.roll} signs in with an @${need} account, not ${u.email}.`);
+    if (paid && need) {
+      if (!onDomain(u.email, need)) {
+        await signOut(auth);
+        throw new Error(`${paid.roll} signs in with an @${need} account, not ${u.email}.`);
+      }
+      const expected = linked ?? (await linkedEmail(paid.roll).catch(() => null));
+      if (expected && expected !== u.email?.toLowerCase()) {
+        await signOut(auth);
+        throw new Error(`${paid.roll} is linked to a different email than ${u.email}. Sign in with the linked account, or write to ${SUPPORT}.`);
+      }
     }
     setUser(u);
-    const expected = linked ?? (await linkedEmail(paid.roll).catch(() => null));
-    if (expected && expected !== u.email?.toLowerCase()) {
-      await signOut(auth);
-      throw new Error(`${paid.roll} is linked to a different email than ${u.email}. Sign in with the linked account, or write to ${SUPPORT}.`);
-    }
-    await attach(u);
+    await attach(u, !!paid);
   });
 
-  const register = (name: string) => void run(async () => {
-    if (!user || !paid) return;
+  const register = (name: string, own: string) => void run(async () => {
+    if (!user) return;
     setBusy("Setting up your account…");
-    if (!onDomain(user.email, domainFor(paid.roll))) throw new Error(`${paid.roll} signs in with an @${domainFor(paid.roll)} account. Go back, sign out and use that one.`);
+    if (!isRoll(own)) throw new Error("Check your roll number: it is 10 digits, starting with the year you joined.");
+    if (!onDomain(user.email, domainFor(own))) throw new Error(`${own} signs in with an @${domainFor(own)} account. Go back, sign out and use that one.`);
+    const expected = await linkedEmail(own).catch(() => null);
+    if (expected && expected !== user.email?.toLowerCase()) throw new Error(`${own} is linked to a different email. Go back, sign out and sign in with that account.`);
     try {
-      await signUp(await user.getIdToken(), { name, roll_number: paid.roll, semester: semester ?? undefined, photo_url: user.photoURL });
+      await signUp(await user.getIdToken(), { name, roll_number: own, semester: semester ?? info?.semester_by_year[own.slice(0, 4)], photo_url: user.photoURL });
     } catch (e) {
       if (e instanceof ApiError && e.code === "already_registered") throw new Error(`This roll number is already on Paartha with another email. Your payment is safe: write to ${SUPPORT} from this GITAM account and we'll move it over.`);
       throw e;
     }
-    await attach(user);
+    await attach(user, !!paid);
   });
 
   if (!info) {
@@ -330,8 +339,8 @@ export default function PreRegisterClient() {
     );
   }
 
-  if (step === "register" && user && paid) {
-    return <div ref={top}><RegisterForm user={user} roll={paid.roll} busy={busy} error={error} onSubmit={register} onBack={() => { setStep("pick"); setError(""); }} /></div>;
+  if (step === "register" && user) {
+    return <div ref={top}><RegisterForm user={user} roll={paid?.roll ?? roll} paid={!!paid} busy={busy} error={error} onSubmit={register} onBack={() => { setStep("pick"); setError(""); }} /></div>;
   }
 
   const students = info.counts.students;
@@ -361,6 +370,14 @@ export default function PreRegisterClient() {
         {students > 0 && <p className="livecount"><i aria-hidden />{students.toLocaleString("en-IN")} {students === 1 ? "student has" : "students have"} pre-registered</p>}
       </div>
 
+      {!mine && !paid && (
+        <div className="pr-already">
+          <p>Already paid? <button type="button" className="pr-link" disabled={!!busy} onClick={signIn}>Sign in to see your subjects</button></p>
+          {embedded && <p className="pr-recheck">Google sign-in is often blocked inside this app. If it doesn&rsquo;t work, open this page in Chrome or Safari from the menu.</p>}
+          {!info.open && error && <p className="acct-msg bad" role="alert">{error}</p>}
+        </div>
+      )}
+
       {unconfirmed && (unconfirmed.guest || user) && (
         <section className="pr-mine" role="alert">
           <h2>We&rsquo;re still confirming your payment</h2>
@@ -377,6 +394,7 @@ export default function PreRegisterClient() {
         <section className="pr-mine" aria-live="polite">
           <h2><PartyPopper size={30} aria-hidden />{inr(paid.total)} paid. One step left.</h2>
           <p>Sign in with the @{domainFor(paid.roll)} account for {paid.roll} to see your subjects. Your payment is saved against that roll number.</p>
+          {embedded && !user && <p className="pr-recheck">Google sign-in is often blocked inside this app. Open this page in Chrome or Safari from the menu, then tap &ldquo;Sign in to see your subjects&rdquo;. Your payment is safe.</p>}
           {error && <p className="acct-msg bad" role="alert">{error}</p>}
           <button type="button" className="pr-pay" disabled={!!busy} onClick={signIn}>{busy || (user ? "Finish" : "Sign in with Google")}</button>
           <p>{user ? <>{user.email} · <button type="button" className="pr-link" onClick={() => void signOut(auth)}>Sign out</button></> : <button type="button" className="pr-link" onClick={() => { keepPaid(null); changeRoll(""); }}>Pay for a different roll number</button>}</p>
@@ -551,16 +569,17 @@ function MySubjects({ mine, count, fresh }: { mine: Mine; count: (code: string) 
   );
 }
 
-/** First time on Paartha: a name, and the payment is theirs. */
-function RegisterForm({ user, roll, busy, error, onSubmit, onBack }: { user: User; roll: string; busy: string; error: string; onSubmit: (name: string) => void; onBack: () => void }) {
+/** First time on Paartha: a name and roll number. After a guest payment the roll number is the one paid for. */
+function RegisterForm({ user, roll: typed, paid, busy, error, onSubmit, onBack }: { user: User; roll: string; paid: boolean; busy: string; error: string; onSubmit: (name: string, roll: string) => void; onBack: () => void }) {
   const [name, setName] = useState(user.displayName ?? "");
-  const ok = name.trim().length > 0;
+  const [roll, setRoll] = useState(typed);
+  const ok = name.trim().length > 0 && isRoll(roll);
   return (
-    <form className="pr-reg" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) onSubmit(name.trim()); }}>
+    <form className="pr-reg" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) onSubmit(name.trim(), roll); }}>
       <h1>One last thing</h1>
-      <p className="muted">You&rsquo;re new here, so we&rsquo;ll set up your Paartha account for {user.email}. Your payment is saved.</p>
+      <p className="muted">You&rsquo;re new here, so we&rsquo;ll set up your Paartha account for {user.email}.{paid && " Your payment is saved."}</p>
       <label className="fld">Your name<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={100} required /></label>
-      <label className="fld">Roll number<input value={roll} readOnly /></label>
+      <label className="fld">Roll number<input value={roll} readOnly={paid} inputMode="numeric" autoComplete="off" onChange={(e) => setRoll(e.target.value.replace(/\D/g, "").slice(0, 10))} required /></label>
       {error && <p className="acct-msg bad" role="alert">{error}</p>}
       <button className="pr-pay" type="submit" disabled={!ok || !!busy}>{busy || "Finish"}</button>
       <button className="pr-link" type="button" onClick={onBack}>Back</button>

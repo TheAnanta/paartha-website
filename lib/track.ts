@@ -19,15 +19,16 @@ function thisVisit() {
   return visit;
 }
 
+/** Gmail, Instagram and other apps' own browsers often can't finish sign-in or payment. */
+export const inApp = () => /; wv\)|FBAN|FBAV|Instagram|WhatsApp|GSA\/|Line\//.test(navigator.userAgent);
+
 /** Reports a step. Never awaited and never fails the page. */
 export function track(step: Step, detail?: string) {
   const v = thisVisit();
-  // Gmail, Instagram and other apps' own browsers often can't finish sign-in or payment.
-  const in_app = /; wv\)|FBAN|FBAV|Instagram|WhatsApp|GSA\/|Line\//.test(navigator.userAgent);
   void fetch(`${API_BASE}/pre-registrations/events`, {
     method: "POST",
     keepalive: true,
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ step, visit: v.id, source: v.source, in_app, detail: detail?.slice(0, 300) }),
+    body: JSON.stringify({ step, visit: v.id, source: v.source, in_app: inApp(), detail: detail?.slice(0, 300) }),
   }).catch(() => {});
 }
