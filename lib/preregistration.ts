@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { API_BASE } from "@/lib/api";
+import { API_BASE, ApiError } from "@/lib/api";
 import { call } from "@/lib/student";
 import type { Pack } from "@/content/pricing";
 
@@ -28,6 +28,18 @@ export const createOrder = (token: string, semester: number, subjects: { code: s
   call<PreregOrder>(token, "POST", "/pre-registrations/orders", { semester, subjects });
 export const verifyOrder = (token: string, id: string, proof: { razorpay_payment_id: string; razorpay_signature: string } | {}) =>
   call<Mine>(token, "POST", `/pre-registrations/orders/${encodeURIComponent(id)}/verify`, proof);
+
+/** For the two calls made before anyone has signed in. */
+async function guest<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${API_BASE}/pre-registrations/guest/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, json.error?.code ?? "error", json.error?.message ?? "Something went wrong. Please try again.");
+  return json as T;
+}
+export const createGuestOrder = (roll_number: string, semester: number, subjects: { code: string; name: string; package: Pack }[]) =>
+  guest<PreregOrder>("orders", { roll_number, semester, subjects });
+export const verifyGuestOrder = (id: string, proof: { razorpay_payment_id: string; razorpay_signature: string } | {}) =>
+  guest<{ ok: true }>(`orders/${encodeURIComponent(id)}/verify`, proof);
 
 // The same rules as the API, so a mistake shows up while typing.
 export const normaliseCode = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, "");

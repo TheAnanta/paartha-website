@@ -11,13 +11,15 @@ import { DEPOSIT, type Pack, PRICE, SEASON, TARGET, VIDEO } from "@/content/pric
 import { ApiError } from "@/lib/api";
 import { auth } from "@/lib/firebase";
 import { domainFor, isGitamEmail, onDomain, signInWithGitam } from "@/lib/gitam";
-import { createOrder, getMine, isCode, isRoll, linkedEmail, lookUpRoll, type Mine, normaliseCode, type Subject, usePreregistration, verifyOrder } from "@/lib/preregistration";
+import { createGuestOrder, createOrder, getMine, isCode, isRoll, linkedEmail, lookUpRoll, type Mine, normaliseCode, type Subject, usePreregistration, verifyGuestOrder, verifyOrder } from "@/lib/preregistration";
 import { openCheckout } from "@/lib/razorpay";
 import { signUp, startSession } from "@/lib/student";
 import { track } from "@/lib/track";
 
 const SUPPORT = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "paartha@theananta.in";
 const SAVED = "paartha-prereg";
+/** A payment made before signing in, waiting to be put on an account. */
+const PAID = "paartha-prereg-paid";
 /** More subjects than this and a group starts folded, and the search box appears. */
 const LONG = 12;
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
@@ -27,8 +29,9 @@ const messageOf = (e: unknown, fallback: string) => (e instanceof Error && e.mes
 /** A subject typed in by the student. The last row is always an empty one, waiting. */
 interface Row { id: number; name: string; code: string; pack: Pack }
 interface Selection { code: string; name: string; package: Pack }
-/** A payment that went through at Razorpay but that our server hasn't confirmed yet. */
-interface Unconfirmed { orderId: string; proof: { razorpay_payment_id: string; razorpay_signature: string } | {} }
+interface Paid { roll: string; total: number; codes: string[] }
+/** A payment that went through at Razorpay but that our server hasn't confirmed yet. `guest` when made before signing in. */
+interface Unconfirmed { orderId: string; proof: { razorpay_payment_id: string; razorpay_signature: string } | {}; guest?: Paid }
 
 export default function PreRegisterClient() {
   const { info, failed, refresh } = usePreregistration();
@@ -48,6 +51,7 @@ export default function PreRegisterClient() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [justPaid, setJustPaid] = useState(false);
+  const [paid, setPaid] = useState<Paid | null>(null);
   const [unconfirmed, setUnconfirmed] = useState<Unconfirmed | null>(null);
   const nextId = useRef(1);
   const top = useRef<HTMLDivElement>(null);
@@ -68,6 +72,14 @@ export default function PreRegisterClient() {
       }
     } catch { /* nothing saved, or storage is unavailable */ }
     restored.current = true;
+    try {
+      const p = JSON.parse(localStorage.getItem(PAID) ?? "null") as Paid | null;
+      if (p) { setPaid(p); setRoll(p.roll); }
+    } catch { /* storage unavailable */ }
+  }, []);
+  const keepPaid = useCallback((p: Paid | null) => {
+    setPaid(p);
+    try { if (p) localStorage.setItem(PAID, JSON.stringify(p)); else localStorage.removeItem(PAID); } catch { /* storage unavailable */ }
   }, []);
   useEffect(() => {
     if (!restored.current) return;
@@ -84,6 +96,10 @@ export default function PreRegisterClient() {
     setUser(u);
     try { takeMine(await getMine(await u.getIdToken())); } catch { /* not registered yet, or offline: paying will find out */ }
   }), [takeMine]);
+  // Once the account shows everything that was paid for, there is nothing left to claim.
+  useEffect(() => {
+    if (mine && paid && paid.codes.every((c) => mine.subjects.some((s) => s.code === c))) keepPaid(null);
+  }, [mine, paid, keepPaid]);
 
   useEffect(() => {
     setWho(undefined);
@@ -135,7 +151,7 @@ export default function PreRegisterClient() {
   useEffect(() => { if (hasPicked) track("picked"); }, [hasPicked]);
 
   // Fetched once it is about to be needed, so it is ready when the button is tapped: a pop-up opened after waiting is blocked.
-  const needLinked = !mine && !!who && (!!user || selections.length > 0);
+  const needLinked = !mine && !!who && (!!user || !!paid || selections.length > 0);
   useEffect(() => {
     setLinked(null);
     if (!needLinked) return;
@@ -175,48 +191,75 @@ export default function PreRegisterClient() {
     return had ? rest : full ? p : { ...p, [code]: "topper" };
   });
 
-  function finished(m: Mine) {
-    track("paid");
-    takeMine(m);
+  function clearSelection() {
     setUnconfirmed(null);
     setPicked({});
     setRows([{ id: nextId.current++, name: "", code: "", pack: "topper" }]);
+  }
+
+  function finished(m: Mine) {
+    takeMine(m);
+    clearSelection();
     setStep("pick");
     setJustPaid(true);
     void refresh();
     top.current?.scrollIntoView({ behavior: "smooth" });
   }
 
-  async function confirm(u: User, un: Unconfirmed) {
+  /** Puts a guest payment on the signed-in account, asking for the sign-up details first if they're new. */
+  async function attach(u: User) {
+    setBusy("Saving it to your account…");
+    const s = await startSession(await u.getIdToken(), u.photoURL);
+    if (s.outcome === "needs_sign_up") { track("register"); setStep("register"); top.current?.scrollIntoView(); return; }
+    finished(await getMine(await u.getIdToken())); // the server claims the payment here
+    keepPaid(null);
+  }
+
+  async function confirm(un: Unconfirmed) {
     setBusy("Confirming your payment…");
     try {
-      finished(await verifyOrder(await u.getIdToken(), un.orderId, un.proof));
+      if (un.guest) {
+        await verifyGuestOrder(un.orderId, un.proof);
+      } else {
+        if (!user) return;
+        finished(await verifyOrder(await user.getIdToken(), un.orderId, un.proof));
+        track("paid");
+        return;
+      }
     } catch (e) {
       track("confirm_failed", messageOf(e, "unknown"));
       setUnconfirmed(un); // the money is with Razorpay: offer to check again, never to pay again
       setError("");
+      return;
     }
+    track("paid");
+    keepPaid(un.guest);
+    clearSelection();
+    top.current?.scrollIntoView({ behavior: "smooth" });
+    if (user) await attach(user); // already signed in: nothing more to ask
   }
 
-  async function pay(u: User) {
+  /** Someone with an account pays as themselves; everyone else pays with the roll number and signs in afterwards. */
+  async function pay() {
     if (semester === null) return;
     setBusy("Opening payment…");
-    const token = await u.getIdToken();
+    const own = mine && user ? user : null;
     let order;
     try {
-      order = await createOrder(token, semester, selections);
+      order = own ? await createOrder(await own.getIdToken(), semester, selections) : await createGuestOrder(roll, semester, selections);
     } catch (e) {
       // Paid from another tab or phone meanwhile: show what they have, and those subjects leave the selection.
-      if (e instanceof ApiError && e.code === "already_pre_registered") takeMine(await getMine(token));
+      if (own && e instanceof ApiError && e.code === "already_pre_registered") takeMine(await getMine(await own.getIdToken()));
       throw e;
     }
-    if (!order.razorpay_key_id) return confirm(u, { orderId: order.order_id, proof: {} }); // a test server has no gateway
+    const guest = own ? undefined : { roll, total: order.amount, codes: selections.map((x) => x.code) };
+    if (!order.razorpay_key_id) return confirm({ orderId: order.order_id, proof: {}, guest }); // a test server has no gateway
     track("checkout_opened");
-    const r = await openCheckout({ keyId: order.razorpay_key_id, orderId: order.order_id, amountRupees: order.amount, description: `${SEASON.sessional} pre-registration: ${plural(selections.length)}`, email: u.email ?? undefined, name: u.displayName ?? undefined });
+    const r = await openCheckout({ keyId: order.razorpay_key_id, orderId: order.order_id, amountRupees: order.amount, description: `${SEASON.sessional} pre-registration: ${plural(selections.length)}`, email: user?.email ?? undefined, name: user?.displayName ?? undefined });
     if (r.status === "closed") return track("checkout_closed");
     if (r.status === "failed") track("payment_failed", r.message);
     if (r.status === "failed") throw new Error(`${r.message} You haven't been pre-registered; please try again.`);
-    await confirm(u, { orderId: order.order_id, proof: { razorpay_payment_id: r.paymentId, razorpay_signature: r.signature } });
+    await confirm({ orderId: order.order_id, proof: { razorpay_payment_id: r.paymentId, razorpay_signature: r.signature }, guest });
   }
 
   async function run(what: () => Promise<void>) {
@@ -235,54 +278,45 @@ export default function PreRegisterClient() {
       semesterRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    void run(async () => {
-      let u = user;
-      if (!u) {
-        setBusy("Signing you in…");
-        track("signin_start");
-        u = await signInWithGitam(domain && onDomain(linked, domain) ? linked! : undefined, domain); // nothing may be awaited before this, or the pop-up is blocked
-        if (!u) return track("signin_closed");
-        track("signed_in");
-        if (domain && !onDomain(u.email, domain)) {
-          await signOut(auth);
-          throw new Error(`${roll} signs in with an @${domain} account, not ${u.email}.`);
-        }
-        setUser(u);
-        // They may have picked another account than the one pre-filled. Block it before anything is created or paid.
-        const expected = isRoll(roll) ? linked ?? (await linkedEmail(roll).catch(() => null)) : null;
-        if (expected && expected !== u.email?.toLowerCase()) {
-          await signOut(auth);
-          throw new Error(`${roll} is linked to a different email than ${u.email}. Check the roll number, or sign in with the linked account.`);
-        }
-      }
-      if (!mine) {
-        setBusy("Checking your account…");
-        const s = await startSession(await u.getIdToken(), u.photoURL);
-        if (s.outcome === "needs_sign_up") { track("register"); setStep("register"); top.current?.scrollIntoView(); return; }
-        const m = await getMine(await u.getIdToken());
-        takeMine(m);
-        if (selections.some((x) => m.subjects.some((p) => p.code === x.code))) throw new Error("You've already pre-registered for some of these. We've taken them off; check your list and continue.");
-      }
-      await pay(u);
-    });
+    void run(pay);
   };
 
-  const register = (name: string, roll: string) => void run(async () => {
-    if (!user) return;
+  /** After paying: sign in with the roll number's account, so the payment lands on it. */
+  const signIn = () => void run(async () => {
+    if (!paid) return;
+    const need = domainFor(paid.roll);
+    let u = user;
+    if (!u) {
+      setBusy("Signing you in…");
+      track("signin_start");
+      u = await signInWithGitam(onDomain(linked, need) ? linked! : undefined, need); // nothing may be awaited before this, or the pop-up is blocked
+      if (!u) return track("signin_closed");
+      track("signed_in");
+    }
+    if (!onDomain(u.email, need)) {
+      await signOut(auth);
+      throw new Error(`${paid.roll} signs in with an @${need} account, not ${u.email}.`);
+    }
+    setUser(u);
+    const expected = linked ?? (await linkedEmail(paid.roll).catch(() => null));
+    if (expected && expected !== u.email?.toLowerCase()) {
+      await signOut(auth);
+      throw new Error(`${paid.roll} is linked to a different email than ${u.email}. Sign in with the linked account, or write to ${SUPPORT}.`);
+    }
+    await attach(u);
+  });
+
+  const register = (name: string) => void run(async () => {
+    if (!user || !paid) return;
     setBusy("Setting up your account…");
-    // Checked again here because the roll number can be changed on this form.
-    if (!onDomain(user.email, domainFor(roll))) throw new Error(`${roll} signs in with an @${domainFor(roll)} account. Go back, sign out and use that one.`);
-    const expected = await linkedEmail(roll).catch(() => null);
-    if (expected && expected !== user.email?.toLowerCase()) throw new Error(`${roll} is linked to a different email. Go back, sign out and sign in with that account.`);
+    if (!onDomain(user.email, domainFor(paid.roll))) throw new Error(`${paid.roll} signs in with an @${domainFor(paid.roll)} account. Go back, sign out and use that one.`);
     try {
-      await signUp(await user.getIdToken(), { name, roll_number: roll, semester: semester ?? undefined, photo_url: user.photoURL });
+      await signUp(await user.getIdToken(), { name, roll_number: paid.roll, semester: semester ?? undefined, photo_url: user.photoURL });
     } catch (e) {
-      if (e instanceof ApiError && e.code === "already_registered") throw new Error(`This roll number is already on Paartha with another email. Write to ${SUPPORT} from this GITAM account and we'll move it over.`);
+      if (e instanceof ApiError && e.code === "already_registered") throw new Error(`This roll number is already on Paartha with another email. Your payment is safe: write to ${SUPPORT} from this GITAM account and we'll move it over.`);
       throw e;
     }
-    setMine({ semester, subjects: [] });
-    setStep("pick"); // if the payment window is closed, they are back at their list, signed in
-    await pay(user);
+    await attach(user);
   });
 
   if (!info) {
@@ -296,8 +330,8 @@ export default function PreRegisterClient() {
     );
   }
 
-  if (step === "register" && user) {
-    return <div ref={top}><RegisterForm user={user} roll={roll} total={total} count={selections.length} busy={busy} error={error} onSubmit={register} onBack={() => { setStep("pick"); setError(""); }} /></div>;
+  if (step === "register" && user && paid) {
+    return <div ref={top}><RegisterForm user={user} roll={paid.roll} busy={busy} error={error} onSubmit={register} onBack={() => { setStep("pick"); setError(""); }} /></div>;
   }
 
   const students = info.counts.students;
@@ -327,11 +361,11 @@ export default function PreRegisterClient() {
         {students > 0 && <p className="livecount"><i aria-hidden />{students.toLocaleString("en-IN")} {students === 1 ? "student has" : "students have"} pre-registered</p>}
       </div>
 
-      {unconfirmed && user && (
+      {unconfirmed && (unconfirmed.guest || user) && (
         <section className="pr-mine" role="alert">
           <h2>We&rsquo;re still confirming your payment</h2>
           <p>Please don&rsquo;t pay again. If money left your account, it&rsquo;s safe and we&rsquo;ll count it.</p>
-          <button type="button" className="pr-pay" disabled={!!busy} onClick={() => void run(() => confirm(user, unconfirmed))}>{busy || "Check again"}</button>
+          <button type="button" className="pr-pay" disabled={!!busy} onClick={() => void run(() => confirm(unconfirmed))}>{busy || "Check again"}</button>
         </section>
       )}
 
@@ -339,7 +373,17 @@ export default function PreRegisterClient() {
 
       {mine && mine.subjects.length > 0 && <MySubjects mine={mine} count={count} fresh={justPaid} />}
 
-      {!info.open ? (
+      {paid && (
+        <section className="pr-mine" aria-live="polite">
+          <h2><PartyPopper size={30} aria-hidden />{inr(paid.total)} paid. One step left.</h2>
+          <p>Sign in with the @{domainFor(paid.roll)} account for {paid.roll} to see your subjects. Your payment is saved against that roll number.</p>
+          {error && <p className="acct-msg bad" role="alert">{error}</p>}
+          <button type="button" className="pr-pay" disabled={!!busy} onClick={signIn}>{busy || (user ? "Finish" : "Sign in with Google")}</button>
+          <p>{user ? <>{user.email} · <button type="button" className="pr-link" onClick={() => void signOut(auth)}>Sign out</button></> : <button type="button" className="pr-link" onClick={() => { keepPaid(null); changeRoll(""); }}>Pay for a different roll number</button>}</p>
+        </section>
+      )}
+
+      {paid ? null : !info.open ? (
         <section className="acct-card">
           <h2>Pre-registration is closed</h2>
           <p>Subjects with {TARGET} pre-registrations are going ahead for {SEASON.sessional}. Deposits for the others go back to the account that paid.</p>
@@ -443,7 +487,7 @@ export default function PreRegisterClient() {
             </div>
             {selections.length > 0 && <small className="pr-who">{inr(DEPOSIT)} back for any subject that doesn&rsquo;t reach {TARGET} pre-registrations.</small>}
             {!user
-              ? selections.length > 0 && <small className="pr-who">Next: sign in with your @{domain} Google account.</small>
+              ? selections.length > 0 && <small className="pr-who">Pay first, then sign in with your @{domain} Google account.</small>
               : <small className="pr-who">{user.email} · <button type="button" className="pr-link" onClick={() => void signOut(auth)}>Sign out</button></small>}
           </div>
           )}
@@ -507,20 +551,19 @@ function MySubjects({ mine, count, fresh }: { mine: Mine; count: (code: string) 
   );
 }
 
-/** First time on Paartha: two details, then straight on to the payment. */
-function RegisterForm({ user, roll: typed, total, count, busy, error, onSubmit, onBack }: { user: User; roll: string; total: number; count: number; busy: string; error: string; onSubmit: (name: string, roll: string) => void; onBack: () => void }) {
+/** First time on Paartha: a name, and the payment is theirs. */
+function RegisterForm({ user, roll, busy, error, onSubmit, onBack }: { user: User; roll: string; busy: string; error: string; onSubmit: (name: string) => void; onBack: () => void }) {
   const [name, setName] = useState(user.displayName ?? "");
-  const [roll, setRoll] = useState(typed);
-  const ok = name.trim().length > 0 && roll.trim().length >= 3;
+  const ok = name.trim().length > 0;
   return (
-    <form className="pr-reg" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) onSubmit(name.trim(), roll.trim()); }}>
+    <form className="pr-reg" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) onSubmit(name.trim()); }}>
       <h1>One last thing</h1>
-      <p className="muted">You&rsquo;re new here, so we&rsquo;ll set up your Paartha account for {user.email}. Your {plural(count)} {count === 1 ? "is" : "are"} saved.</p>
+      <p className="muted">You&rsquo;re new here, so we&rsquo;ll set up your Paartha account for {user.email}. Your payment is saved.</p>
       <label className="fld">Your name<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={100} required /></label>
-      <label className="fld">Roll number<input value={roll} onChange={(e) => setRoll(e.target.value.toUpperCase())} autoFocus={!typed} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={30} required /></label>
+      <label className="fld">Roll number<input value={roll} readOnly /></label>
       {error && <p className="acct-msg bad" role="alert">{error}</p>}
-      <button className="pr-pay" type="submit" disabled={!ok || !!busy}>{busy || `Continue to pay ${inr(total)}`}</button>
-      <button className="pr-link" type="button" onClick={onBack}>Back to my subjects</button>
+      <button className="pr-pay" type="submit" disabled={!ok || !!busy}>{busy || "Finish"}</button>
+      <button className="pr-link" type="button" onClick={onBack}>Back</button>
     </form>
   );
 }
