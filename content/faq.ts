@@ -7,7 +7,7 @@ export const FAQ = [
       { q: "What is pre-registration?", a: `Until ${SEASON.closes} you can pre-register for your ${SEASON.sessional} subjects (exams on ${SEASON.exam}) by paying ₹${DEPOSIT} for each one.` },
       { q: "What happens after I pay?", a: `A subject goes ahead once it has ${TARGET} paid pre-registrations. You pay the rest of your package price only then. Content is ready by ${SEASON.delivery}, and we notify you. Last-min Hustler opens 48 hours before your exam.` },
       { q: "When do I get my money back?", a: `If a subject has fewer than ${TARGET} pre-registrations when they close, we refund its ₹${DEPOSIT} to the way you paid. You don't need to ask. Refunds usually arrive within 5 to 10 working days of being sent, depending on your bank.` },
-      { q: "What does each package cost?", a: `Topper is ₹${PRICE.topper} a subject and Last-min Hustler is ₹${PRICE.hustler}. The ₹${DEPOSIT} you pay now comes off that price.` },
+      { q: "What does each package cost?", a: `Topper and Last-min Hustler are both ₹${PRICE.topper} a subject. The ₹${DEPOSIT} you pay now comes off that price.` },
       { q: "Which account do I sign in with to pre-register?", a: "If your roll number starts with 2023, your @gitam.in Google account. Otherwise, your @student.gitam.edu one." },
       { q: "My subject isn't listed.", a: "Type its name and code on the pre-registration page. It counts the same way." },
     ],

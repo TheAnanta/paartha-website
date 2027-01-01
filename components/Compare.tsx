@@ -46,7 +46,7 @@ export default function Compare() {
       </div>
       <p className="cmpnote">
         <span className="cmpswipe">Swipe the table to see all. </span>
-        *Last-min Hustler. The ticks are for Topper, ₹{PRICE.topper}. Times are our estimates for one subject, not measured. AI can miss your exam&rsquo;s marking scheme. A subject goes ahead at {TARGET} pre-registrations (else your ₹{DEPOSIT} is refunded), with content by {SEASON.delivery}.
+        *Topper or Last-min Hustler, the same price. The ticks are for Topper. Times are our estimates for one subject, not measured. AI can miss your exam&rsquo;s marking scheme. A subject goes ahead at {TARGET} pre-registrations (else your ₹{DEPOSIT} is refunded), with content by {SEASON.delivery}.
       </p>
     </>
   );

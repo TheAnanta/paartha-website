@@ -8,7 +8,7 @@ export const SEASON = { sessional: "Sessional 1", exam: "28 January 2027", close
 export const DEPOSIT = 20;
 /** Pre-registrations a subject needs to go ahead. */
 export const TARGET = 100;
-export const PRICE: Record<Pack, number> = { topper: 125, hustler: 80 };
+export const PRICE: Record<Pack, number> = { topper: 75, hustler: 75 };
 
 export const VIDEO = { maths: "In-depth videos", other: "One-shot video" };
 
